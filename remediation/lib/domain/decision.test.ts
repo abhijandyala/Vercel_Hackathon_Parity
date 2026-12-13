@@ -53,6 +53,12 @@ describe('validateDecision (checks in order)', () => {
     expect(validateDecision(s, n.decision, NOW).reason_code).toBe('verification_incomplete')
   })
 
+  it('already_decided once the case has an accepted final decision', () => {
+    const decided = structuredClone(verified)
+    decided.decision = { event_id: 'd-reject', at: NOW, attempt: 'A2', preview_revision: 'P1', decision: 'reject', outcome: 'accepted' }
+    expect(validateDecision(decided, variant(n.decision, { at: '2026-12-13T20:10:00Z' }), NOW).reason_code).toBe('already_decided')
+  })
+
   it('production_changed must be false', () => {
     expect(validateDecision(verified, variant(n.decision, {}, { production_changed: true }), NOW).reason_code).toBe('production_changed')
   })

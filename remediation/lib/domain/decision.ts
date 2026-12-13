@@ -10,6 +10,7 @@ import { findAttempt, type CaseState } from './state'
 
 export type DecisionReason =
   | 'bad_decision'
+  | 'already_decided'
   | 'revision_mismatch'
   | 'revision_not_current'
   | 'preview_retired'
@@ -34,6 +35,10 @@ export function validateDecision(
 
   // 1. decision enum valid
   if (!decisionValue.safeParse(d.decision).success) return reject('bad_decision')
+
+  // 1b. the case already has an accepted final decision (approve or reject); a later
+  //     decision cannot replace it (PRD p9: a reject invalidates pending approvals).
+  if (state.decision) return reject('already_decided')
 
   // 2. (attempt, preview_revision) exist and match
   const attempt = findAttempt(state, d.attempt)
