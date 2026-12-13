@@ -1,0 +1,49 @@
+diff --git a/lib/contract/types.ts b/lib/contract/types.ts
+index 3de6a71..3d42622 100644
+--- a/lib/contract/types.ts
++++ b/lib/contract/types.ts
+@@ -10,7 +10,9 @@ export type Kind =
+   | 'repair.claimed'
+   | 'preview.ready'
+   | 'retest.checked'
+-  | 'decision.recorded';
++  | 'decision.recorded'
++  | 'repair.rejected'
++  | 'repair.released';
+ 
+ export interface Envelope<K extends Kind = Kind, D = unknown> {
+   version: string; // "1.0"
+diff --git a/lib/verifier/ledger.ts b/lib/verifier/ledger.ts
+index ff67d73..1befdef 100644
+--- a/lib/verifier/ledger.ts
++++ b/lib/verifier/ledger.ts
+@@ -25,6 +25,9 @@ const WRITER: Record<Kind, Owner> = {
+   'preview.ready': 3,
+   'retest.checked': 2,
+   'decision.recorded': 1,
++  // Person 3 closes a claim that will never get a preview (scope gate rejected it, or it was released).
++  'repair.rejected': 3,
++  'repair.released': 3,
+ };
+ const SUPPORTED_MAJOR = '1';
+ 
+@@ -106,13 +109,18 @@ export class Ledger {
+         const active = find(
+           'repair.claimed',
+           (x) => x.thread_ref === d.thread_ref && x.source_revision === d.source_revision && x.attempt !== d.attempt,
+-        ).filter((c) => !find('retest.checked', (x) => x.attempt === (c.data as D).attempt).length);
++        )
++          .filter((c) => !find('retest.checked', (x) => x.attempt === (c.data as D).attempt).length)
++          .filter((c) => !evs.some((e) => (e.kind === 'repair.rejected' || e.kind === 'repair.released') && (e.data as D).attempt === (c.data as D).attempt));
+         if (!active.length) return OK;
+         const attempt = (active[0].data as D).attempt;
+         // A preview handed off and awaiting its verdict: the verdict may simply not have arrived yet.
+         if (find('preview.ready', (x) => x.attempt === attempt).length) return MISSING;
+         return reject(`active claim ${attempt} already holds this thread and revision`);
+       }
++      case 'repair.rejected':
++      case 'repair.released':
++        return find('repair.claimed', (x) => x.thread_ref === d.thread_ref && x.attempt === d.attempt).length ? OK : MISSING;
+       case 'preview.ready':
+         return find('repair.claimed', (x) => x.thread_ref === d.thread_ref && x.attempt === d.attempt).length ? OK : MISSING;
+       case 'retest.checked':

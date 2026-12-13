@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "title": "parity-event@1",
+  "description": "One Parity contract event (envelope plus kind-specific data). Permissive on purpose: the services validate each kind; the board only checks the envelope.",
+  "required": ["version", "event_id", "case_id", "run_id", "kind", "owner", "at", "data"],
+  "additionalProperties": true,
+  "properties": {
+    "version": { "type": "string", "minLength": 1, "maxLength": 16 },
+    "event_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "case_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "kind": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "owner": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "at": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "data": { "type": "object", "additionalProperties": true }
+  }
+}
