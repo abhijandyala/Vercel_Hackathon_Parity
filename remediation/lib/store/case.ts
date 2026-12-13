@@ -14,6 +14,7 @@ import { initialState, type CaseState } from '@/lib/domain/state'
 import { replyEvent, type ReplyExtras, type TextAttachment } from '@/lib/integrations/board'
 import { forwardEvent, type ForwardResult } from '@/lib/integrations/person2'
 import { eventStore } from './events'
+import { redact } from './redact'
 import { rebuild } from './inbox'
 
 /** Sample thread refs (`sample:board:01`) are fixtures, not Board tasks. */
@@ -38,11 +39,16 @@ export async function forwardToPerson2(event: ParityEvent): Promise<ForwardResul
 
 export type PublishExtras = { reply?: ReplyExtras; attachments?: TextAttachment[] }
 
-/** Board reply (idempotent by event_id) in the event's thread, then the Person 2 forward. */
+/**
+ * Board reply (idempotent by event_id) in the event's thread, then the Person 2 forward.
+ * What leaves the service is redacted first (a gate violation can quote a credential).
+ */
 export async function publish(event: ParityEvent, extras: PublishExtras = {}): Promise<void> {
-  const threadRef = (event.data as { thread_ref?: string }).thread_ref
-  if (isBoardRef(threadRef)) await replyEvent(threadRef, event, extras.reply, extras.attachments)
-  await forwardToPerson2(event)
+  const safe = redact(event)
+  const threadRef = (safe.data as { thread_ref?: string }).thread_ref
+  const attachments = extras.attachments?.map((a) => ({ ...a, text: redact(a.text) }))
+  if (isBoardRef(threadRef)) await replyEvent(threadRef, safe, extras.reply, attachments)
+  await forwardToPerson2(safe)
 }
 
 /**
@@ -89,8 +95,11 @@ export type RecordOutcome = { outcome: 'applied' | 'duplicate' | 'quarantined' |
 
 /**
  * Records one of Person 3's own events: contract check, reduce against the stored log,
- * append, publish, then the reducer's effects. Safe to retry: an event already stored
- * is only re-published (Board and the forward dedupe by event_id).
+ * append, apply the reducer's effects (derived events are stored before anything is
+ * published), then publish. Safe to retry: an event already stored is re-published as
+ * STORED (a retried step rebuilds it with a fresh `at`), and its effects are re-derived
+ * and re-applied (appends and Board replies dedupe by event_id). Throws when an effect
+ * failed, so the calling step retries.
  */
 export async function recordOwn(event: ParityEvent, extras: PublishExtras = {}): Promise<RecordOutcome> {
   const parsed = parseEvent(event)
@@ -99,18 +108,30 @@ export async function recordOwn(event: ParityEvent, extras: PublishExtras = {}):
     console.warn(`[parity] own event ${event.event_id} fails the contract: ${parsed.reason} ${parsed.detail ?? ''}`)
   }
   const store = eventStore()
-  if (await store.has(event.case_id, event.event_id)) {
-    await publish(event, extras)
+  const stored = await store.list(event.case_id)
+  const at = stored.findIndex((e) => e.event_id === event.event_id)
+  if (at >= 0) {
+    const original = stored[at]
+    const before = rebuild({ initialState, reduce }, event.case_id, stored.slice(0, at))
+    const again = reduce(before, original)
+    const problems = await applyEffects(again.effects, again.state)
+    await publish(original, extras)
+    throwIfProblems(original.event_id, problems)
     return { outcome: 'exists' }
   }
-  const state = rebuild({ initialState, reduce }, event.case_id, await store.list(event.case_id))
+  const state = rebuild({ initialState, reduce }, event.case_id, stored)
   const result = reduce(state, event)
   if (result.outcome === 'rejected' || result.outcome === 'duplicate') {
     console.warn(`[parity] own event ${event.event_id} ${result.outcome}: ${result.reason ?? ''}`)
     return { outcome: result.outcome, reason: result.reason }
   }
   await store.append(event)
+  const problems = await applyEffects(result.effects, result.state)
   await publish(event, extras)
-  await applyEffects(result.effects, result.state)
+  throwIfProblems(event.event_id, problems)
   return { outcome: result.outcome, reason: result.reason }
+}
+
+function throwIfProblems(eventId: string, problems: string[]) {
+  if (problems.length > 0) throw new Error(`effects of ${eventId} failed: ${problems.join('; ')}`)
 }
