@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import fixture from '../fixtures/luma-01.events.json';
+import type { Envelope, RunCheckedData } from './contract/types';
+import { MemoryBoard } from './board/memory';
+import { Ledger } from './verifier/ledger';
+import { createVerifierService } from './service';
+import type { ShopperRunner } from './verifier/retest';
+
+const events = fixture as unknown as Envelope[];
+const ev = (n: number) => structuredClone(events[n - 1]);
+const OBS: Record<string, number> = { B1: 2, P0: 6, P1: 9 }; // fixture holding each revision's observations
+
+const fixtureRunner = (sequence?: string[]): ShopperRunner => {
+  let i = 0;
+  return async ({ targetRevision }) => {
+    const rev = sequence ? sequence[i++] : targetRevision;
+    return { observed: (ev(OBS[rev]).data as RunCheckedData).observed, observedRevision: { browser: targetRevision, agent_tool: targetRevision } };
+  };
+};
+
+const setup = (runner = fixtureRunner()) => {
+  const published: Envelope[] = [];
+  const board = new MemoryBoard();
+  const ledger = new Ledger();
+  let n = 0;
+  const svc = createVerifierService({
+    ledger,
+    board,
+    runShoppers: runner,
+    publish: async (e) => {
+      published.push(e);
+    },
+    newRunId: () => `R${++n + 100}`,
+    now: () => '2026-12-13T20:01:00Z',
+    channel: 'parity',
+  });
+  return { svc, published, board, ledger };
+};
+
+describe('verifier service', () => {
+  it('run.requested → two fresh attempts → run.checked (fail) and one issue.opened', async () => {
+    const { svc, published, board } = setup();
+    const out = await svc.handle(ev(1));
+    expect(out.result).toBe('accepted');
+    expect(published.map((e) => e.kind)).toEqual(['run.checked', 'issue.opened']);
+    const checked = published[0] as Envelope<'run.checked', RunCheckedData>;
+    expect(checked.run_id).toBe('R1');
+    expect(checked.data).toMatchObject({ status: 'fail', reason: 'missing_promotion', target_revision: 'B1', snapshot: 'HOLIDAY-1' });
+    expect(board.tasks).toHaveLength(1);
+    expect(published[1].data).toMatchObject({ thread_ref: board.tasks[0].id, fingerprint: 'luma|offer|LUMA-100|holiday|US|new|agent_quote' });
+  });
+
+  it('marks inconsistent attempts as review and opens no task', async () => {
+    const { svc, published, board } = setup(fixtureRunner(['B1', 'P1']));
+    await svc.handle(ev(1));
+    expect(published.map((e) => e.kind)).toEqual(['run.checked']);
+    expect(published[0].data).toMatchObject({ status: 'review', reason: 'unstable_results' });
+    expect(board.tasks).toHaveLength(0);
+  });
+
+  it('preview.ready → retest.checked on the original thread; P0 rejected, P1 accepted', async () => {
+    const { svc, published, board } = setup();
+    await svc.handle(ev(1));
+    const thread = board.tasks[0].id;
+    const withThread = (n: number) => {
+      const e = ev(n);
+      (e.data as any).thread_ref = thread;
+      return e;
+    };
+    await svc.handle(withThread(4));
+    await svc.handle(withThread(5));
+    await svc.handle(withThread(7));
+    await svc.handle(withThread(8));
+    const retests = published.filter((e) => e.kind === 'retest.checked');
+    expect(retests.map((e) => [(e.data as any).preview_revision, (e.data as any).status])).toEqual([
+      ['P0', 'fail'],
+      ['P1', 'pass'],
+    ]);
+    expect(board.replies.filter((r) => r.threadId === thread)).toHaveLength(2);
+  });
+
+  it('ignores a duplicate run.requested: no second run', async () => {
+    const { svc, published } = setup();
+    await svc.handle(ev(1));
+    expect((await svc.handle(ev(1))).result).toBe('duplicate');
+    expect(published.filter((e) => e.kind === 'run.checked')).toHaveLength(1);
+  });
+
+  it('rejects a run.requested for a store it has no permission for', async () => {
+    const { svc, published } = setup();
+    const e = ev(1);
+    (e.data as any).permission_ref = 'none';
+    const out = await svc.handle(e);
+    expect(out.result).toBe('rejected');
+    expect(published).toHaveLength(0);
+  });
+});
