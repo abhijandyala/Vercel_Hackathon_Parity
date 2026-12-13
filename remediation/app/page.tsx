@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import { missionReady } from '@/app/case/mission/ready'
 import { Shell } from '@/app/components/Shell'
 
 export default function Home() {
   return (
-    <Shell>
+    <Shell current="home">
       <h1 className="page-title">Parity repair service</h1>
       <div className="lede prose">
         <p>
@@ -28,12 +29,14 @@ export default function Home() {
             proof that production stayed unchanged.
           </span>
         </Link>
-        <Link className="link-card" href="/case/mission">
-          <span className="link-card__title">Mission case →</span>
-          <span className="small muted">
-            A second case run as a Factory Mission: features, validation-contract results and the pull request.
-          </span>
-        </Link>
+        {missionReady ? (
+          <Link className="link-card" href="/case/mission">
+            <span className="link-card__title">Case 2 (Driftwell, 3 bugs) →</span>
+            <span className="small muted">
+              A second store fixed by a Factory Workstream run: each bug, its validation checks and the pull request.
+            </span>
+          </Link>
+        ) : null}
       </nav>
 
       <p className="small muted section">

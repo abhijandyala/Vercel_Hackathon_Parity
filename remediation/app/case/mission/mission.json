@@ -1,13 +1,13 @@
 {
-  "_instructions": "Filled by the lead when the Factory Mission completes. Status words: pending | pass | fail | blocked | review | unavailable. Use opaque refs only (no tokens, no private URLs). Set provenance to 'recorded' with recorded_at (ISO UTC) and revision once real.",
+  "_instructions": "Filled by the lead when the Factory Workstream run completes. While status is 'pending' the page shows a pending state and the site hides every link to it. Status words: pending | pass | fail | blocked | review | unavailable. Opaque refs only (no tokens, no private URLs). Once real, set provenance to 'recorded' with recorded_at (ISO UTC) and revision.",
   "status": "pending",
   "case_id": "CASE-2",
-  "title": "Factory Mission: second repair case",
+  "title": "Case 2 (Driftwell, 3 bugs)",
   "summary": "",
   "provenance": "pending",
   "recorded_at": null,
   "revision": null,
-  "mission_ref": null,
+  "workstream_ref": null,
   "pr": {
     "url": null,
     "title": null,
@@ -18,16 +18,14 @@
     "revision": null
   },
   "features": [
-    {
-      "name": "Feature 1",
-      "status": "pending",
-      "detail": ""
-    }
+    { "name": "Bug 1", "status": "pending", "detail": "" },
+    { "name": "Bug 2", "status": "pending", "detail": "" },
+    { "name": "Bug 3", "status": "pending", "detail": "" }
   ],
   "assertions": [
     {
       "id": "VC-1",
-      "text": "Validation contract assertion",
+      "text": "Validation check",
       "status": "pending",
       "evidence_ref": null
     }
