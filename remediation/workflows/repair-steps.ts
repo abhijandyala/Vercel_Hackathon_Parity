@@ -197,29 +197,95 @@ export async function triggerFactoryStep(
       outcome: p.verdict ? `${p.verdict.status}/${p.verdict.control_status}: ${p.verdict.reason}` : p.status,
     })),
   })
+  // Keys the fork's Automation fills into parity/brief-template.md; `evidence` is the fenced brief.
   const r = await triggerRepair(brief, {
     case_id: issue.case_id,
-    attempt: attempt.index,
+    attempt: attempt.attempt,
     branch,
     preview_revision: attempt.preview_revision,
     thread_ref: issue.data.thread_ref,
+    fingerprint: issue.data.fingerprint,
+    allowed_scope: issue.data.allowed_scope,
+    evidence: brief,
   })
   return { status: r.status, nonce: r.nonce }
 }
 // A retry after a lost 200 could start a second run; one try plus one retry at most.
 triggerFactoryStep.maxRetries = 1
 
-export type PrInfo = { number: number; headSha: string; htmlUrl: string; title: string }
+/**
+ * The Droid's result block: the one fenced ```json object in the PR body (fork AGENTS.md,
+ * "Branch, commit, pull request"). Only the keys Parity shows are kept.
+ */
+export type DroidReport = {
+  status?: string
+  question?: string | null
+  factory_session_ref?: string
+  customer_impact?: string
+  unchanged_behavior?: string[]
+  remaining_risks?: string[]
+  worker_checks: { name: string; status: string; detail?: string }[]
+  injection_observed?: boolean
+}
 
-/** One poll: renew the claim, then look for the attempt's PR. */
+const strings = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined)
+
+export function parseDroidReport(body: string): DroidReport | null {
+  const blocks = [...body.matchAll(/```json\s*\n([\s\S]*?)\n```/g)]
+  if (blocks.length !== 1) return null
+  let raw: Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(blocks[0][1])
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    raw = parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
+  const checks = Array.isArray(raw.local_checks) ? raw.local_checks : []
+  return {
+    status: str(raw.status),
+    question: str(raw.question) ?? null,
+    factory_session_ref: str(raw.factory_session_id),
+    customer_impact: str(raw.customer_impact),
+    unchanged_behavior: strings(raw.unchanged_behavior),
+    remaining_risks: strings(raw.remaining_risks),
+    worker_checks: checks
+      .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === 'object')
+      .map((c) => ({
+        name: str(c.name) ?? 'check',
+        status: str(c.result) ?? 'unknown',
+        ...(str(c.notes) ? { detail: str(c.notes)!.slice(0, 300) } : {}),
+      })),
+    injection_observed: raw.injection_observed === true,
+  }
+}
+
+export type PrInfo = { number: number; headSha: string; htmlUrl: string; title: string; report: DroidReport | null }
+
+/** One poll: renew the claim, then look for the attempt's PR (with the Droid's result block). */
 export async function pollPrStep(branch: string, threadRef: string, runKey: string): Promise<{ pr: PrInfo | null; claim: ClaimResult }> {
   'use step'
   const claim = await renewStep(threadRef, runKey)
   const pr = await findPrForBranch(branch)
-  return { pr: pr && { number: pr.number, headSha: pr.headSha, htmlUrl: pr.htmlUrl, title: pr.title }, claim }
+  return {
+    pr: pr && { number: pr.number, headSha: pr.headSha, htmlUrl: pr.htmlUrl, title: pr.title, report: parseDroidReport(pr.body) },
+    claim,
+  }
 }
 
-export type GateOutcome = GateResult & { diffPath: string; prPath: string; diffUrl: string; diffText: string }
+export type GateOutcome = GateResult & {
+  diffPath: string
+  prPath: string
+  diffUrl: string
+  diffText: string
+  /** For the UI's inline diff; patches are dropped when they would push the Board reply past its limit. */
+  files: { path: string; status: string; patch?: string }[]
+}
+
+/** Board replies carry the event and must stay under 10,000 characters. */
+const INLINE_PATCH_BUDGET = 4_000
 
 /** Fetches the PR's files, stores them (write-once), and runs the deterministic scope gate. */
 export async function gateStep(caseId: string, attempt: string, pr: PrInfo): Promise<GateOutcome> {
@@ -244,7 +310,15 @@ export async function gateStep(caseId: string, attempt: string, pr: PrInfo): Pro
   )
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL
   const diffUrl = host ? `https://${host}${artifactUrl(diffPath)}` : artifactUrl(diffPath)
-  return { ...gate, diffPath, prPath, diffUrl, diffText: diffText.slice(0, 50_000) }
+  const inline = files.reduce((n, f) => n + f.patch.length, 0) <= INLINE_PATCH_BUDGET
+  return {
+    ...gate,
+    diffPath,
+    prPath,
+    diffUrl,
+    diffText: diffText.slice(0, 50_000),
+    files: files.map((f) => ({ path: f.path, status: f.status, ...(inline && !f.patchMissing ? { patch: f.patch } : {}) })),
+  }
 }
 
 export type DeploymentView = { id: string; url: string; readyState: string } | null

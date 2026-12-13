@@ -220,6 +220,19 @@ async function runAttempt(
   }
   if (!pr) return reject('no_pr', `No PR from branch ${branch} within 20 minutes`)
 
+  // The Droid stopped to ask (needs_input, cannot_reproduce, out_of_scope): a person answers.
+  const report = pr.report
+  if (report?.status && report.status !== 'fixed') {
+    await escalateStep(
+      issue,
+      attempt.attempt,
+      `droid_${report.status}`,
+      report.question ?? `The Factory run ended with status ${report.status} (${pr.htmlUrl}).`,
+      'merchant',
+    )
+    return 'stop'
+  }
+
   const gate = await gateStep(caseId, attempt.attempt, pr)
   const artifactRef = gate.diffUrl
   if (gate.status !== 'pass') {
@@ -294,8 +307,12 @@ async function runAttempt(
       pr_url: pr.htmlUrl,
       diff_url: artifactRef,
       expires_at: expiresAt,
-      scope_gate: { status: gate.status, violations: gate.violations },
+      scope_gate: { status: gate.status, violations: gate.violations, files: gate.files },
+      ...(report?.factory_session_ref ? { factory_session_ref: report.factory_session_ref } : {}),
+      ...(report?.unchanged_behavior ? { unchanged_behavior: report.unchanged_behavior } : {}),
+      ...(report?.remaining_risks ? { remaining_risks: report.remaining_risks } : {}),
       worker_checks: [
+        ...(report?.worker_checks ?? []),
         { name: 'preflight', status: 'pass', detail: `revision ${revision} on both paths; production unchanged` },
       ],
       preflight: {
@@ -312,7 +329,9 @@ async function runAttempt(
                 'Seeded by the team, not a Factory run (artifact seed:overbroad). Expected to fail the returning-shopper control.',
             },
           }
-        : {}),
+        : report?.customer_impact
+          ? { summary: { customer_impact: report.customer_impact } }
+          : {}),
     },
     {
       reply: {
