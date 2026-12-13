@@ -7,3 +7,13 @@ docs/prd
 package-lock.json
 next-env.d.ts
 fixtures/luma-01.json
+
+# Teammates' services keep their own formatting
+verifier
+remediation
+cli
+e2e
+factory-local
+scripts
+docs/handoff
+docs/submission

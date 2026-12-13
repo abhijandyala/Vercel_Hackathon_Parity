@@ -8,6 +8,16 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
     include: ['**/*.test.{ts,tsx}'],
-    exclude: ['node_modules/**', '.next/**'],
+    exclude: [
+      '**/node_modules/**',
+      '.next/**',
+      // The verifier and repair service are separate apps with their own tests.
+      'verifier/**',
+      'remediation/**',
+      'cli/**',
+      'e2e/**',
+      'factory-local/**',
+      'scripts/**',
+    ],
   },
 })

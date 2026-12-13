@@ -8,7 +8,20 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Formatting is Prettier's job; turn off the ESLint rules that fight it.
   prettier,
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'coverage/**', 'next-env.d.ts']),
+  globalIgnores([
+    '.next/**',
+    'out/**',
+    'build/**',
+    'coverage/**',
+    'next-env.d.ts',
+    // Teammates' services: separate apps with their own tooling.
+    'verifier/**',
+    'remediation/**',
+    'cli/**',
+    'e2e/**',
+    'factory-local/**',
+    'scripts/**',
+  ]),
 ])
 
 export default eslintConfig

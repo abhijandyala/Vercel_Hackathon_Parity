@@ -1,0 +1,467 @@
+[
+  {
+    "version": "1.0",
+    "event_id": "sample-event-01",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "run.requested",
+    "owner": 1,
+    "at": "2026-12-13T20:00:00Z",
+    "data": {
+      "store_ref": "sample:luma",
+      "scenario": "holiday_offer",
+      "variant": "LUMA-100",
+      "market": "US",
+      "currency": "USD",
+      "quantity": 1,
+      "cohort": [
+        "new",
+        "returning"
+      ],
+      "target_revision": "B1",
+      "permission_ref": "sample:test-only",
+      "snapshot": "HOLIDAY-1"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-02",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "run.checked",
+    "owner": 2,
+    "at": "2026-12-13T20:01:00Z",
+    "data": {
+      "snapshot": "HOLIDAY-1",
+      "target_revision": "B1",
+      "status": "fail",
+      "expected": {
+        "new": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 800,
+          "line_cents": 3199,
+          "shipping_cents": 0,
+          "tax_included": false,
+          "next_action": "review_cart"
+        },
+        "returning": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 0,
+          "line_cents": 3999,
+          "shipping_cents": 500,
+          "tax_included": false,
+          "next_action": "review_cart"
+        }
+      },
+      "observed": {
+        "new": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3999,
+          "evidence_refs": [
+            "sample:B1:new:browser",
+            "sample:B1:new:agent"
+          ]
+        },
+        "returning": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3999,
+          "evidence_refs": [
+            "sample:B1:returning:browser",
+            "sample:B1:returning:agent"
+          ]
+        }
+      },
+      "control_status": "pass",
+      "reason": "missing_promotion",
+      "coverage": {
+        "planned": 2,
+        "completed": 2,
+        "passed": 1,
+        "blocked": 0,
+        "review": 0,
+        "discovery": "out_of_scope"
+      }
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-03",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "issue.opened",
+    "owner": 2,
+    "at": "2026-12-13T20:02:00Z",
+    "data": {
+      "thread_ref": "sample:board:01",
+      "fingerprint": "luma|offer|LUMA-100|holiday|US|new|agent_quote",
+      "failed_check": "new.agent_tool.discount_cents",
+      "evidence_refs": [
+        "sample:B1:new:browser",
+        "sample:B1:new:agent",
+        "sample:B1:reproduction"
+      ],
+      "expected_rule": "HOLIDAY-1",
+      "allowed_scope": "Isolated agent quote promotion calculation only"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-04",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "repair.claimed",
+    "owner": 3,
+    "at": "2026-12-13T20:03:00Z",
+    "data": {
+      "thread_ref": "sample:board:01",
+      "attempt": "A1",
+      "operator": "sample:operator",
+      "source_revision": "B1"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-05",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "preview.ready",
+    "owner": 3,
+    "at": "2026-12-13T20:04:00Z",
+    "data": {
+      "thread_ref": "sample:board:01",
+      "attempt": "A1",
+      "source_revision": "B1",
+      "preview_revision": "P0",
+      "isolated_target": "sample:preview:P0",
+      "changed_scope": "Isolated agent quote promotion calculation only",
+      "artifact_ref": "sample:factory:A1",
+      "rollback_ref": "sample:discard:P0",
+      "parent_run_id": "R1"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-06",
+    "case_id": "LUMA-01",
+    "run_id": "R2",
+    "kind": "retest.checked",
+    "owner": 2,
+    "at": "2026-12-13T20:05:00Z",
+    "data": {
+      "parent_run_id": "R1",
+      "thread_ref": "sample:board:01",
+      "attempt": "A1",
+      "preview_revision": "P0",
+      "scenario": "holiday_offer",
+      "snapshot": "HOLIDAY-1",
+      "target_revision": "P0",
+      "status": "fail",
+      "expected": {
+        "new": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 800,
+          "line_cents": 3199,
+          "shipping_cents": 0,
+          "tax_included": false,
+          "next_action": "review_cart"
+        },
+        "returning": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 0,
+          "line_cents": 3999,
+          "shipping_cents": 500,
+          "tax_included": false,
+          "next_action": "review_cart"
+        }
+      },
+      "observed": {
+        "new": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3199,
+          "evidence_refs": [
+            "sample:P0:new:browser",
+            "sample:P0:new:agent"
+          ]
+        },
+        "returning": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3199,
+          "evidence_refs": [
+            "sample:P0:returning:browser",
+            "sample:P0:returning:agent"
+          ]
+        }
+      },
+      "control_status": "fail",
+      "reason": "overbroad_promotion",
+      "coverage": {
+        "planned": 2,
+        "completed": 2,
+        "passed": 1,
+        "blocked": 0,
+        "review": 0,
+        "discovery": "out_of_scope"
+      }
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-07",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "repair.claimed",
+    "owner": 3,
+    "at": "2026-12-13T20:06:00Z",
+    "data": {
+      "thread_ref": "sample:board:01",
+      "attempt": "A2",
+      "operator": "sample:operator",
+      "source_revision": "B1"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-08",
+    "case_id": "LUMA-01",
+    "run_id": "R1",
+    "kind": "preview.ready",
+    "owner": 3,
+    "at": "2026-12-13T20:07:00Z",
+    "data": {
+      "thread_ref": "sample:board:01",
+      "attempt": "A2",
+      "source_revision": "B1",
+      "preview_revision": "P1",
+      "isolated_target": "sample:preview:P1",
+      "changed_scope": "Isolated agent quote promotion calculation only",
+      "artifact_ref": "sample:factory:A2",
+      "rollback_ref": "sample:discard:P1",
+      "parent_run_id": "R1"
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-09",
+    "case_id": "LUMA-01",
+    "run_id": "R3",
+    "kind": "retest.checked",
+    "owner": 2,
+    "at": "2026-12-13T20:08:00Z",
+    "data": {
+      "parent_run_id": "R1",
+      "thread_ref": "sample:board:01",
+      "attempt": "A2",
+      "preview_revision": "P1",
+      "scenario": "holiday_offer",
+      "snapshot": "HOLIDAY-1",
+      "target_revision": "P1",
+      "status": "pass",
+      "expected": {
+        "new": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 800,
+          "line_cents": 3199,
+          "shipping_cents": 0,
+          "tax_included": false,
+          "next_action": "review_cart"
+        },
+        "returning": {
+          "variant": "LUMA-100",
+          "quantity": 1,
+          "currency": "USD",
+          "base_cents": 3999,
+          "discount_cents": 0,
+          "line_cents": 3999,
+          "shipping_cents": 500,
+          "tax_included": false,
+          "next_action": "review_cart"
+        }
+      },
+      "observed": {
+        "new": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 800,
+            "line_cents": 3199,
+            "shipping_cents": 0,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3199,
+          "evidence_refs": [
+            "sample:P1:new:browser",
+            "sample:P1:new:agent"
+          ]
+        },
+        "returning": {
+          "browser": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_tool": {
+            "variant": "LUMA-100",
+            "quantity": 1,
+            "currency": "USD",
+            "base_cents": 3999,
+            "discount_cents": 0,
+            "line_cents": 3999,
+            "shipping_cents": 500,
+            "tax_included": false,
+            "next_action": "review_cart"
+          },
+          "agent_reported_line_cents": 3999,
+          "evidence_refs": [
+            "sample:P1:returning:browser",
+            "sample:P1:returning:agent"
+          ]
+        }
+      },
+      "control_status": "pass",
+      "reason": "verified_for_tested_scope",
+      "coverage": {
+        "planned": 2,
+        "completed": 2,
+        "passed": 2,
+        "blocked": 0,
+        "review": 0,
+        "discovery": "out_of_scope"
+      }
+    }
+  },
+  {
+    "version": "1.0",
+    "event_id": "sample-event-10",
+    "case_id": "LUMA-01",
+    "run_id": "R3",
+    "kind": "decision.recorded",
+    "owner": 1,
+    "at": "2026-12-13T20:09:00Z",
+    "data": {
+      "reviewer": "sample:merchant",
+      "attempt": "A2",
+      "preview_revision": "P1",
+      "decision": "approve_for_release_review",
+      "production_changed": false
+    }
+  }
+]
