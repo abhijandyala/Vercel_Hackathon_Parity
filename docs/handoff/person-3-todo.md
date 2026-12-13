@@ -19,6 +19,7 @@ Paste them this:
 > 3. **Live history** → GET `https://parity-remediation.vercel.app/api/cases/LUMA-01/events`, which returns `{events:[...]}`.
 >
 > Your `lib/feed/outbound.ts` builders already make the right events; they just need sending.
+> Use a timeout of at least 60 s for the call to Person 2: their verifier shops both paths before it answers, and that takes 14–52 s. Treat a timeout as "pending", not "failed".
 
 Then copy their signing key to your clipboard by typing this in the Claude chat:
 `! clip < "C:/Users/chris/AppData/Local/Temp/claude/s/729780594204/scratchpad/auto/secrets/PARITY_KEY_P1.txt"`
