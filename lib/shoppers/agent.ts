@@ -36,22 +36,34 @@ export async function runAgentShopper(input: AgentShopperInput): Promise<AgentSh
   const calls: AgentShopperResult['tool_calls'] = [];
   let lastQuote: (Quote & { revision?: string }) | null = null;
 
+  // Person 1's allowlisted store actions (GET /api/sample-store lists them).
+  const get_catalog = tool({
+    description: 'Products and sizes with their list prices (text-only feed).',
+    inputSchema: z.object({}),
+    execute: async () => {
+      const res = await fetch(new URL('/api/sample-store/catalog', input.storeUrl));
+      const body = await res.json();
+      calls.push({ input: { action: 'get_catalog' }, output: body });
+      return body;
+    },
+  });
+
   const quote_cart = tool({
-    description: "Get the store's cart quote for one product variant for the current shopper, with standard shipping.",
+    description: "Get the store's cart quote before tax for one size, for the current shopper. Places no order.",
     inputSchema: z.object({
       variant: z.string().describe('Variant ID, e.g. LUMA-100'),
-      quantity: z.number().int().min(1).max(10),
+      quantity: z.number().int().min(1).max(5),
     }),
     execute: async ({ variant, quantity }) => {
-      const res = await fetch(new URL('/api/agent/quote', input.storeUrl), {
+      const res = await fetch(new URL('/api/sample-store/quote', input.storeUrl), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        // customer comes from the harness's controlled context
-        body: JSON.stringify({ variant, quantity, customer: input.cohort, market, currency: input.item.currency, shipping: 'standard' }),
+        // the shopper's identity and eligibility come from the harness's controlled context
+        body: JSON.stringify({ variant, quantity, shopper: input.cohort, market, currency: input.item.currency }),
       });
       const body = await res.json();
-      calls.push({ input: { variant, quantity }, output: body });
-      if (res.ok) lastQuote = body;
+      calls.push({ input: { action: 'quote_cart', variant, quantity }, output: body });
+      if (res.ok && body?.quote) lastQuote = { ...body.quote, revision: body.revision };
       return body;
     },
   });
@@ -69,7 +81,7 @@ export async function runAgentShopper(input: AgentShopperInput): Promise<AgentSh
         'You are a shopping assistant for one store. Use only the provided tools to get prices. ' +
         'Do not guess prices. End your answer with a line "QUOTED_LINE_CENTS: <integer>" giving the merchandise line price you are quoting, in cents.',
       prompt,
-      tools: { quote_cart },
+      tools: { get_catalog, quote_cart },
       stopWhen: isStepCount(input.maxSteps ?? 4),
       maxRetries: 1,
       abortSignal: AbortSignal.timeout(input.timeoutMs ?? 60_000),

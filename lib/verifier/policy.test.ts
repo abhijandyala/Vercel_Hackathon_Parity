@@ -20,9 +20,10 @@ describe('HOLIDAY-1 policy', () => {
     expect(roundHalfUp(799.4)).toBe(799);
   });
 
-  it('applies the discount per unit across quantity', () => {
+  it('prices the merchandise total and takes 20% of it, as the store does (base_cents = unit × quantity)', () => {
     const q = expectedQuote(HOLIDAY_1, { ...item, quantity: 2 }, 'new');
-    expect(q.discount_cents).toBe(1600);
+    expect(q.base_cents).toBe(7998);
+    expect(q.discount_cents).toBe(1600); // 1599.6 rounds to 1600
     expect(q.line_cents).toBe(3999 * 2 - 1600);
   });
 });

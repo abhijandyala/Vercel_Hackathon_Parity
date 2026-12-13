@@ -32,7 +32,7 @@ describe('browser shopper (Path A)', () => {
       next_action: 'review_cart',
     });
     expect(r.revision).toBe('B1');
-    expect(r.steps.map((s) => s.step)).toEqual(['open_product', 'select_variant', 'add_to_cart', 'select_shipping', 'read_cart']);
+    expect(r.steps.map((s) => s.step)).toEqual(['open_store', 'choose_shopper', 'select_variant', 'add_to_cart', 'read_cart']);
   }, 30_000);
 
   it('saves a screenshot of each decisive step and records its ref', async () => {
@@ -47,6 +47,11 @@ describe('browser shopper (Path A)', () => {
     expect(saved.map((s) => s.step)).toEqual(['select_variant', 'read_cart']);
     expect(saved.every((s) => s.bytes > 1000)).toBe(true); // real PNGs
     expect(r.steps.filter((s) => s.evidence_ref).map((s) => s.evidence_ref)).toEqual(['evidence:test:select_variant', 'evidence:test:read_cart']);
+  }, 30_000);
+
+  it('sets the quantity with the visible control', async () => {
+    const r = await runBrowserShopper({ browser, storeUrl: store.url, cohort: 'new', item: { ...item, quantity: 2 } });
+    expect(r.quote).toMatchObject({ quantity: 2, base_cents: 7998, discount_cents: 1600, line_cents: 6398 });
   }, 30_000);
 
   it('uses a fresh, isolated cart per session', async () => {

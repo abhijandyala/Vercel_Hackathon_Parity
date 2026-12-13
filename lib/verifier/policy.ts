@@ -40,15 +40,16 @@ export function roundHalfUp(cents: number): number {
 
 export function expectedQuote(policy: OfferPolicy, item: Item, cohort: Cohort): Quote {
   const eligible = policy.discountCohorts.includes(cohort);
-  const unitDiscount = eligible ? roundHalfUp((item.base_cents * policy.discountPercent) / 100) : 0;
-  const discount = unitDiscount * item.quantity;
+  // Same semantics as the store's quoteLine: base_cents is the merchandise total, discounted as a whole.
+  const merchandise = item.base_cents * item.quantity;
+  const discount = eligible ? roundHalfUp((merchandise * policy.discountPercent) / 100) : 0;
   return {
     variant: item.variant,
     quantity: item.quantity,
     currency: item.currency,
-    base_cents: item.base_cents,
+    base_cents: merchandise,
     discount_cents: discount,
-    line_cents: item.base_cents * item.quantity - discount,
+    line_cents: merchandise - discount,
     shipping_cents: policy.standardShippingCents[cohort],
     tax_included: false,
     next_action: policy.nextAction,
