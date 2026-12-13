@@ -34,6 +34,13 @@ describe('blob', () => {
     expect(await getArtifact('p')).toEqual({ stream, contentType: 'text/plain', size: 3 })
     expect(blob.get).toHaveBeenLastCalledWith('p', { access: 'private' })
   })
+
+  it('escapes stored pathnames that contain % once more for get (owner-3 event ids)', async () => {
+    const stream = new Response('abc').body
+    blob.get.mockResolvedValueOnce({ statusCode: 200, stream, blob: { contentType: 'application/json', size: 3 } })
+    await getArtifact('cases/TEST-02/events/000004-p3%3ATEST-02%3AA1%3Arepair.claimed.json')
+    expect(blob.get).toHaveBeenLastCalledWith('cases/TEST-02/events/000004-p3%253ATEST-02%253AA1%253Arepair.claimed.json', { access: 'private' })
+  })
 })
 
 describe('blob listing and text', () => {
