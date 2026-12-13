@@ -4,7 +4,8 @@ import type { AddressInfo } from 'node:net';
 // Reference implementation of docs/contracts/storefront.md for tests and offline development.
 // Not the demo storefront (Person 1 owns that).
 
-export type StoreMode = 'B1' | 'P0' | 'P1';
+/** B1 seeded agent bug · P0 blanket fix · P1 good fix · BW sale misconfigured on both paths (equal and wrong). */
+export type StoreMode = 'B1' | 'P0' | 'P1' | 'BW';
 type Customer = 'new' | 'returning';
 
 const VARIANTS = [
@@ -31,7 +32,8 @@ function quote(variant: string, quantity: number, customer: Customer, opts: { pr
   };
 }
 
-const agentPromo = (mode: StoreMode) => (mode === 'B1' ? 'none' : mode === 'P0' ? 'everyone' : 'rule') as 'none' | 'everyone' | 'rule';
+const agentPromo = (mode: StoreMode) => (mode === 'B1' || mode === 'BW' ? 'none' : mode === 'P0' ? 'everyone' : 'rule') as 'none' | 'everyone' | 'rule';
+const cartPromo = (mode: StoreMode) => (mode === 'BW' ? 'none' : 'rule') as 'none' | 'rule';
 
 const page = (mode: StoreMode, body: string) =>
   `<!doctype html><html><head><meta name="parity-revision" content="${mode}"><title>Luma</title></head><body>${body}</body></html>`;
@@ -64,7 +66,7 @@ export function startMockStore(mode: StoreMode, port = 0): Promise<{ url: string
 
     if (url.pathname === '/cart') {
       const [variant, qty] = (jar.cart ?? '').split(':');
-      const q = variant ? quote(variant, Number(qty), customer, { promo: 'rule' }) : null;
+      const q = variant ? quote(variant, Number(qty), customer, { promo: cartPromo(mode) }) : null;
       const ship = jar.ship === 'standard';
       res.setHeader('content-type', 'text/html');
       if (!q) return res.end(page(mode, '<p>Cart empty</p>'));

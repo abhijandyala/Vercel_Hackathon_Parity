@@ -47,7 +47,7 @@ export interface IntakeOutcome {
 }
 
 const SURFACE = { agent_tool: 'agent_quote', browser: 'storefront_cart', pair: 'pair' } as const;
-const PATH_LABEL = { agent_tool: 'agent', browser: 'storefront', pair: 'both' } as const;
+const PATH_LABEL = { agent_tool: 'agent path', browser: 'storefront path', pair: 'both paths' } as const;
 
 export function fingerprintFor(check: Check, ctx: IntakeContext): string {
   return [ctx.merchant, ctx.scenarioKind, ctx.variant, ctx.ruleKey, ctx.market, check.cohort, SURFACE[check.path]].join('|');
@@ -66,16 +66,16 @@ function titleFor(check: Check, ctx: IntakeContext): string {
     const diff = (check.observed as number) - (check.expected as number);
     const gap = dollars(diff);
     if (field === 'discount_cents' ? diff < 0 : diff > 0) {
-      return `Eligible ${label} ${ctx.ruleKey} quote misses ${gap} discount on ${path} path`;
+      return `Eligible ${label} ${ctx.ruleKey} quote misses ${gap} discount on ${path}`;
     }
-    return `Ineligible ${label} ${ctx.ruleKey} quote gets ${gap} discount on ${path} path`;
+    return `Ineligible ${label} ${ctx.ruleKey} quote gets ${gap} discount on ${path}`;
   }
-  return `${label} ${check.id} violates ${ctx.policyId} on ${path} path`;
+  return `${label} ${check.id} violates ${ctx.policyId} on ${path}`;
 }
 
 function scopeFor(check: Check): string {
   const field = check.id.split('.').pop();
-  const surface = check.path === 'browser' ? 'storefront cart' : 'agent quote';
+  const surface = check.path === 'pair' ? 'storefront cart and agent quote' : check.path === 'browser' ? 'storefront cart' : 'agent quote';
   const area = field === 'shipping_cents' ? 'shipping' : check.gate === 'action' ? 'next action' : 'promotion';
   return `Isolated ${surface} ${area} calculation only`;
 }
@@ -123,8 +123,13 @@ export async function intake(board: TaskBoard, attempts: EvaluateResult[], ctx: 
   const signature = failedIds(attempts[0]);
   if (!attempts.every((a) => a.status === 'fail' && failedIds(a) === signature)) return { action: 'investigation' };
 
-  const merchantDefect = attempts[0].failed_checks.find((c) => c.gate !== 'faithfulness');
-  if (!merchantDefect) return { action: 'review' };
+  const first = attempts[0].failed_checks.find((c) => c.gate !== 'faithfulness');
+  if (!first) return { action: 'review' };
+  // Same assertion failing on both paths ("equal and wrong") is one defect on both surfaces, not a path gap.
+  const field = first.id.split('.').pop();
+  const otherPath = first.path === 'browser' ? 'agent_tool' : 'browser';
+  const both = attempts[0].failed_checks.some((c) => c.cohort === first.cohort && c.id === `${first.cohort}.${otherPath}.${field}`);
+  const merchantDefect: Check = both ? { ...first, path: 'pair', id: `${first.cohort}.pair.${field}` } : first;
 
   const finding = buildFinding(attempts, merchantDefect, ctx);
   const labels = { fingerprint: finding.fingerprint };

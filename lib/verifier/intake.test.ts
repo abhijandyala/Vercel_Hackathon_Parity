@@ -35,6 +35,17 @@ describe('fingerprint', () => {
 });
 
 describe('intake', () => {
+  it('files an equal-and-wrong failure as a both-paths defect', async () => {
+    const obs = structuredClone(B1.observed);
+    obs.new!.browser = { ...obs.new!.agent_tool! };
+    const board = new MemoryBoard();
+    const out = await intake(board, [run(obs), run(obs)], ctx);
+    expect(out.action).toBe('created');
+    expect(out.finding?.fingerprint).toBe('luma|offer|LUMA-100|holiday|US|new|pair');
+    expect(out.finding?.title).toBe('Eligible 100 ml holiday quote misses $8 discount on both paths');
+    expect(out.finding?.allowed_scope).toBe('Isolated storefront cart and agent quote promotion calculation only');
+  });
+
   it('does not open a task from a single unreproduced attempt', async () => {
     const board = new MemoryBoard();
     const out = await intake(board, [run(B1.observed)], ctx);

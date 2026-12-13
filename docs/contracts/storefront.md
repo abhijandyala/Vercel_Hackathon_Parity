@@ -64,3 +64,4 @@ Response:
 | **B1** (baseline) | Correct | Ignores the promotion: new customer is quoted 3,999. **This is the seeded defect.** |
 | P0 (bad fix, replayed in the demo) | Correct | Discounts everyone: returning customer is quoted 3,199 |
 | P1 (good fix) | Correct | Correct |
+| BW (both wrong) | Misses the promotion: 3,999 | Misses the promotion: 3,999. Both shoppers agree, both violate HOLIDAY-1 |

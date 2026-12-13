@@ -38,7 +38,7 @@ const stores: Partial<Record<StoreMode, { url: string; server: Server }>> = {};
 let browser: Browser;
 
 beforeAll(async () => {
-  for (const m of ['B1', 'P0', 'P1'] as const) stores[m] = await startMockStore(m);
+  for (const m of ['B1', 'P0', 'P1', 'BW'] as const) stores[m] = await startMockStore(m);
   browser = await chromium.launch();
 });
 afterAll(async () => {
@@ -113,5 +113,15 @@ describe('end to end: LUMA-01', () => {
     expect(thread[0].text).toMatch(/^Reproduced again \(R1b on B1\)/);
     expect(thread[1].text).toMatch(/Independent retest .* of P0[\s\S]*FAIL \(overbroad_promotion\)/);
     expect(thread[2].text).toMatch(/Independent retest .* of P1[\s\S]*PASS \(verified_for_tested_scope\)/);
+  }, 60_000);
+
+  it('BW: both shoppers agree on $39.99 and both fail the policy', async () => {
+    const r = await runner()({ targetRevision: 'BW', target: 'sample:luma:BW', cohorts: ['new', 'returning'], item });
+    const v = evaluate({ policy: HOLIDAY_1, item, cohorts: ['new', 'returning'], primary: ['new'], targetRevision: 'BW', observed: r.observed, observedRevision: r.observedRevision });
+    expect(r.observed.new?.browser?.line_cents).toBe(3999);
+    expect(r.observed.new?.agent_tool?.line_cents).toBe(3999);
+    expect(v.first_divergence).toBeNull(); // zero gap between the shoppers
+    expect(v.status).toBe('fail');
+    expect(v.failed_checks.map((c) => c.id)).toEqual(expect.arrayContaining(['new.browser.discount_cents', 'new.agent_tool.discount_cents']));
   }, 60_000);
 });
