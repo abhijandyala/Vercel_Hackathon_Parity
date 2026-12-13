@@ -214,9 +214,9 @@ Phase 0 has no screens. Its job is to give later phases a deployed app, a single
 
 ## Phase 0 exit check
 
-- [ ] A signed-out visitor can open the deployed URL.
-- [ ] `docs/design-decisions.md` exists, and tokens are in the config.
-- [ ] All 10 messages validate, and bad ones are rejected.
-- [ ] The reducer tests pass for every edge case.
-- [ ] `/case/LUMA-01` renders the full B1 → P0 → P1 story from fixtures.
-- [ ] Nothing in the codebase computes a verdict, calls Board or Factory, or stores a credential.
+- [ ] A signed-out visitor can open the deployed URL. **Deferred: card 0.2 (Vercel) moves to the end, by decision.**
+- [x] `docs/design-decisions.md` exists, and tokens are in `app/globals.css` (Tailwind 4 keeps them there).
+- [x] All 10 messages validate, and bad ones are rejected.
+- [x] The reducer tests pass for every edge case.
+- [x] `/case/LUMA-01` renders the full B1 → P0 → P1 story from fixtures.
+- [x] Nothing in the codebase computes a verdict, calls Board or Factory, or stores a credential.

@@ -6,3 +6,4 @@ coverage
 docs/prd
 package-lock.json
 next-env.d.ts
+fixtures/luma-01.json
