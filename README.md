@@ -32,6 +32,7 @@ The service keeps its event ledger in memory and launches Chromium, so run it as
 | `AI_GATEWAY_API_KEY` | Needed for Path B (the agent) |
 | `PARITY_AGENT_MODEL` | Default `anthropic/claude-sonnet-5.5` |
 | `PARITY_TARGETS` | JSON map from target ref to URL, e.g. `{"sample:luma:B1":"https://…","sample:preview:P1":"https://…"}`. Unlisted targets are refused. |
+| `PARITY_PREVIEW_HOST_SUFFIX` / `PARITY_PREVIEW_HOST_PREFIX` | Which runtime preview URLs from Person 3 may be shopped. Example: `-abhijandyalas-projects.vercel.app` and `parity-luma-repairs-`. Branch aliases (`-git-`) are always refused |
 | `PARITY_SUBSCRIBERS` | Comma-separated webhook URLs that receive `run.checked`, `issue.opened` and `retest.checked` |
 | `PARITY_BOARD` | `vercel` (default; needs `vercel link`) or `memory` |
 | `PARITY_BOARD_CHANNEL` | Default `parity` |

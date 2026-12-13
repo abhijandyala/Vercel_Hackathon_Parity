@@ -9,6 +9,7 @@ import { VercelTaskBoard } from './board/vercel';
 import { createVerifierService } from './service';
 import { createShopperRunner } from './shoppers/runner';
 import { Ledger } from './verifier/ledger';
+import { createTargetResolver } from './targets';
 
 // Process-wide wiring from environment variables. See README "Person 2 verifier" for each variable.
 //
@@ -23,12 +24,16 @@ function makeBoard(): TaskBoard {
   return new VercelTaskBoard(board(name ? { name } : {}));
 }
 
-/** Opaque target refs → base URLs, e.g. {"sample:luma:B1":"https://…","sample:preview:P1":"https://…"}. */
+/**
+ * Target refs → base URLs. PARITY_TARGETS maps fixed refs ({"sample:luma:B1":"https://…"}); Person 3's
+ * previews are accepted at runtime only on the approved immutable host pattern (see lib/targets.ts).
+ */
 function resolveTarget(target: string): string {
-  const map: Record<string, string> = JSON.parse(env('PARITY_TARGETS', '{}'));
-  const url = map[target];
-  if (!url) throw new Error(`target ${target} is not in PARITY_TARGETS (refusing to shop an unlisted URL)`);
-  return url;
+  return createTargetResolver({
+    map: JSON.parse(env('PARITY_TARGETS', '{}')),
+    previewHostPrefix: env('PARITY_PREVIEW_HOST_PREFIX', 'parity-luma-repairs-'),
+    previewHostSuffix: env('PARITY_PREVIEW_HOST_SUFFIX') || undefined,
+  })(target);
 }
 
 async function publish(e: Envelope) {
