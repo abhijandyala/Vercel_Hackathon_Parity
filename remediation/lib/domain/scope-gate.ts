@@ -53,16 +53,17 @@ const PROTECTED: Array<[RegExp, string]> = [
   [/^docs\//, 'documentation of the frozen baseline'],
 ]
 
-const SECRET_PATTERNS: RegExp[] = [
-  /\bsk_(live|test)_[A-Za-z0-9]{8,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
-  /\bfk-[A-Za-z0-9_-]{20,}/,
-  /\bvercel_blob_rw_[A-Za-z0-9_]{10,}/,
-  /(api[_-]?key|secret|token|password|passwd)\s*[:=]\s*['"`][^'"`\s]{8,}['"`]/i,
+/** Credential patterns with a display name. A matching line is never echoed back. */
+export const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/\bsk_(live|test)_[A-Za-z0-9]{8,}/, 'stripe key'],
+  [/\bgh[pousr]_[A-Za-z0-9]{20,}/, 'github token'],
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/, 'github token'],
+  [/\bAKIA[0-9A-Z]{16}\b/, 'aws access key'],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
+  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'slack token'],
+  [/\bfk-[A-Za-z0-9_-]{20,}/, 'factory key'],
+  [/\bvercel_blob_rw_[A-Za-z0-9_]{10,}/, 'blob token'],
+  [/(api[_-]?key|secret|token|password|passwd)\s*[:=]\s*['"`][^'"`\s]{8,}['"`]/i, 'credential assignment'],
 ]
 
 const PUBLISH_OR_NETWORK: Array<[RegExp, string]> = [
@@ -154,9 +155,13 @@ export function gatePatch(input: GateInput): GateResult {
     for (const rawLine of added) {
       const line = rawLine.replace(/(\d)_(?=\d)/g, '$1')
       const code = codeOnly(line)
-      const hit = (codeName: string, message: string) => v.push({ code: codeName, path: f.path, line: rawLine.trim(), message })
+      // A line holding a credential is masked in EVERY violation it produces, so the
+      // secret never reaches repair.rejected, the Board thread or the case feed.
+      const secret = SECRET_PATTERNS.find(([re]) => re.test(line))?.[1]
+      const shown = secret ? `*** (${secret})` : rawLine.trim()
+      const hit = (codeName: string, message: string) => v.push({ code: codeName, path: f.path, line: shown, message })
 
-      for (const re of SECRET_PATTERNS) if (re.test(line)) { hit('SECRET', 'Looks like a credential.'); break }
+      if (secret) hit('SECRET', `Looks like a credential (${secret}).`)
       for (const [re, what] of PUBLISH_OR_NETWORK) if (re.test(code)) { hit('PUBLISH_OR_NETWORK', `Adds ${what}.`); break }
       for (const [re, what] of amounts) if (re.test(code)) { hit('LITERAL_AMOUNT', `Hardcodes the expected amount ${what}.`); break }
       for (const [re, what] of POLICY_CONSTANTS) if (re.test(code)) { hit('POLICY_CONSTANT_RESTATED', `Restates the policy: ${what}. Reuse the approved rule instead.`); break }

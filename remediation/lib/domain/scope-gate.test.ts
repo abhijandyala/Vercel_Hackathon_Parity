@@ -68,6 +68,14 @@ describe('gatePatch', () => {
     expect(codes(TEST_SPECIFIC)).toContain('TEST_SPECIFIC_LITERAL')
   })
 
+  it('never echoes a secret line: every violation from that line shows only *** and the pattern name', () => {
+    const key = ['sk_', 'live_', 'a1B2c3D4e5F6g7H8'].join('')
+    const g = gate([{ path: 'lib/store/policy.ts', status: 'modified', patch: `@@ -1 +1 @@\n+const k = '${key}'; fetch('x', 3199)` }])
+    expect(g.violations.map((v) => v.code)).toEqual(expect.arrayContaining(['SECRET', 'PUBLISH_OR_NETWORK', 'LITERAL_AMOUNT']))
+    for (const v of g.violations.filter((x) => x.line !== undefined)) expect(v.line).toBe('*** (stripe key)')
+    expect(JSON.stringify(g)).not.toContain(key)
+  })
+
   it('rejects secrets and publish/network commands', () => {
     const f = (line: string): GateFile[] => [{ path: AGENT_QUOTE, status: 'modified', patch: `@@ -1 +1 @@\n+${line}` }]
     expect(codes(f("const key = 'sk_live_abcdefghijklmnop'"))).toContain('SECRET')
