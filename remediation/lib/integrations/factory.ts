@@ -12,7 +12,8 @@ export const FACTORY_BODY_MAX_BYTES = 200 * 1024
 
 export type RepairMeta = {
   case_id: string
-  attempt: number
+  /** The attempt label the fork's automation puts in its branch name `parity/{case_id}/{attempt}`, e.g. "A1". */
+  attempt: string
   branch: string
   preview_revision: string
   [extra: string]: unknown

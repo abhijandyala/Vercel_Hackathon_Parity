@@ -140,7 +140,7 @@ describe('factory', () => {
     vi.stubEnv('FACTORY_AUTOMATION_URL', 'https://api.factory.ai/api/webhooks/automations/w1')
     vi.stubEnv('FACTORY_AUTOMATION_SECRET', 's3cret')
   })
-  const meta = { case_id: 'LUMA-01', attempt: 1, branch: 'parity/LUMA-01/a1', preview_revision: 'r1' }
+  const meta = { case_id: 'LUMA-01', attempt: 'A1', branch: 'parity/LUMA-01/A1', preview_revision: 'r1' }
 
   it('posts JSON with the secret header and a fresh nonce each time', async () => {
     const calls = mockFetch(new Response('ok'), new Response('ok'))
