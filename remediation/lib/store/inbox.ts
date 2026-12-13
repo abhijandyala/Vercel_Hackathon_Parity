@@ -27,13 +27,16 @@ export type InboxDeps = {
     list(caseId: string): Promise<ParityEvent[]>
   }
   initialState: (caseId: string) => CaseState
-  reduce: (state: CaseState, event: ParityEvent) => ReduceResult
+  /** `now` is passed only for the newly arrived event (decision expiry); replays use event time. */
+  reduce: (state: CaseState, event: ParityEvent, opts?: { now?: string }) => ReduceResult
+  /** Wall clock for the new event's reduce. Omit in tests to judge by event time. */
+  now?: () => string
   /** Starts the repair workflow once per token; a duplicate returns the owner's run. */
   startRepair: (event: EventOf<'issue.opened'>, token: string) => Promise<{ runId: string; duplicate: boolean }>
   /** Resumes a workflow hook; null when no run is waiting on that token. */
   resume: (token: string, payload: ParityEvent) => Promise<{ runId: string } | null>
   /** Appends and publishes events the reducer emitted (review.requested, decision.validated, ...). */
-  applyEffects?: (effects: ReduceResult['effects']) => Promise<string[]>
+  applyEffects?: (effects: ReduceResult['effects'], state: CaseState) => Promise<string[]>
 }
 
 export type InboxOutcome =
@@ -118,7 +121,7 @@ export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult
   }
 
   const state = rebuild(deps, event.case_id, await deps.store.list(event.case_id))
-  const result = deps.reduce(state, event)
+  const result = deps.reduce(state, event, deps.now ? { now: deps.now() } : undefined)
 
   if (result.outcome === 'duplicate') {
     return { status: 200, body: { outcome: 'duplicate', event_id: event.event_id, reason: result.reason } }
@@ -131,7 +134,7 @@ export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult
   }
 
   await deps.store.append(event)
-  const problems = deps.applyEffects ? await deps.applyEffects(result.effects) : []
+  const problems = deps.applyEffects ? await deps.applyEffects(result.effects, result.state) : []
   if (result.outcome === 'quarantined') {
     return { status: 202, body: { outcome: 'quarantined', event_id: event.event_id, reason: result.reason } }
   }

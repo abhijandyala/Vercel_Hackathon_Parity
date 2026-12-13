@@ -232,7 +232,7 @@ describe('ingest', () => {
     const r = await ingest(deps, decision)
     expect(r.status).toBe(200)
     expect(r.body).toMatchObject({ outcome: 'rejected', reason: 'not_verified', hook: 'resumed' })
-    expect(applyEffects).toHaveBeenCalledWith(effects)
+    expect(applyEffects).toHaveBeenCalledWith(effects, expect.objectContaining({ case_id: 'LUMA-01' }))
     expect(resume).toHaveBeenCalledTimes(1)
     expect(await store.list('LUMA-01')).toHaveLength(1)
   })

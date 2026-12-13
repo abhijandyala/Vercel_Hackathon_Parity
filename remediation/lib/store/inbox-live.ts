@@ -5,6 +5,7 @@
 import { resumeHook, start } from 'workflow/api'
 import { HookConflictError, HookNotFoundError } from 'workflow/errors'
 import { parseEvent } from '@/lib/domain/contract'
+import { nowUtc } from '@/lib/domain/ids'
 import { reduce } from '@/lib/domain/reducer'
 import { initialState } from '@/lib/domain/state'
 import { verifySignature } from '@/lib/integrations/signing'
@@ -19,7 +20,8 @@ export function liveInboxDeps(): InboxDeps {
     parse: parseEvent,
     store: eventStore(),
     initialState,
-    reduce: (state, event) => reduce(state, event),
+    reduce: (state, event, opts) => reduce(state, event, opts),
+    now: nowUtc,
     applyEffects,
     async startRepair(event, token) {
       try {
