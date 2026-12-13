@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@vercel/board": "^0.80.0",
     "ai": "^7.1.5",
     "next": "^16.5.1",
     "playwright": "^1.66.0",
