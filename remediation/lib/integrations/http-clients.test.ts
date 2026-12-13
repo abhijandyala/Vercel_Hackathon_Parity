@@ -142,16 +142,37 @@ describe('factory', () => {
   })
   const meta = { case_id: 'LUMA-01', attempt: 'A1', branch: 'parity/LUMA-01/A1', preview_revision: 'r1' }
 
-  it('posts JSON with the secret header and a fresh nonce each time', async () => {
-    const calls = mockFetch(new Response('ok'), new Response('ok'))
+  it('posts JSON with the secret header; nonce defaults to case:attempt; no timestamp', async () => {
+    const calls = mockFetch(new Response('ok'))
     const a = await triggerRepair('brief text', meta)
-    const b = await triggerRepair('brief text', meta)
-    expect(a.nonce).not.toBe(b.nonce)
+    expect(a.nonce).toBe('LUMA-01:A1')
     expect(calls[0].init.method).toBe('POST')
     expect((calls[0].init.headers as Record<string, string>)['X-Webhook-Secret']).toBe('s3cret')
     const sent = JSON.parse(calls[0].init.body as string)
-    expect(sent).toMatchObject({ ...meta, brief: 'brief text', nonce: a.nonce })
-    expect(calls[0].init.body).not.toBe(calls[1].init.body)
+    expect(sent).toEqual({ source: 'parity-remediation', kind: 'repair.requested', ...meta, brief: 'brief text', nonce: 'LUMA-01:A1' })
+  })
+
+  it('a retry of the same attempt sends byte-identical bodies, even later in time', async () => {
+    const calls = mockFetch(new Response('ok'), new Response('ok'))
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-13T20:03:00Z'))
+      await triggerRepair('brief text', meta)
+      vi.setSystemTime(new Date('2026-12-13T20:03:20Z'))
+      await triggerRepair('brief text', meta)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(calls[1].init.body).toBe(calls[0].init.body)
+  })
+
+  it('takes a caller nonce, and another attempt gets another body', async () => {
+    const calls = mockFetch(new Response('ok'), new Response('ok'))
+    const r = await triggerRepair('brief text', meta, 'step_123')
+    expect(r.nonce).toBe('step_123')
+    expect(JSON.parse(calls[0].init.body as string).nonce).toBe('step_123')
+    await triggerRepair('brief text', { ...meta, attempt: 'A2', branch: 'parity/LUMA-01/A2' })
+    expect(calls[1].init.body).not.toBe(calls[0].init.body)
   })
 
   it('refuses a body over 200 KiB before sending', async () => {
