@@ -16,7 +16,7 @@ const COLUMNS = [
     title: 'Demo',
     links: [
       ['Run the sample', '/run'],
-      ['Case LUMA-01', '/case/LUMA-01'],
+      ['Dashboard', '/dashboard'],
       ['Sample store', '/sample-store'],
       ['Approved facts', '/sample-store/approved'],
     ],
@@ -43,7 +43,7 @@ const COLUMNS = [
 export function Footer() {
   return (
     <footer className="border-t border-line bg-white">
-      <div className="mx-auto grid max-w-[1400px] gap-12 px-5 py-16 lg:grid-cols-[1fr_auto]">
+      <div className="mx-auto grid max-w-none gap-12 px-5 py-16 lg:grid-cols-[1fr_auto]">
         <div className="flex flex-col gap-3">
           <span className="flex items-center gap-2.5 text-ink">
             <ParityMark className="h-[22px] w-[22px]" />
@@ -82,7 +82,7 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <div className="mx-auto max-w-[1400px] border-t border-line px-5 py-6 text-[13px] text-ink-muted">
+      <div className="mx-auto max-w-none border-t border-line px-5 py-6 text-[13px] text-ink-muted">
         Built for Sleigh the Backlog, San Francisco, Dec 13 2026. Luma Botanics, Sarah, Maya, Daniel
         and all sample data are fictional. Company names belong to their owners and are used only
         for context.

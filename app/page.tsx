@@ -44,7 +44,7 @@ function Container({
   children: React.ReactNode
   className?: string
 }) {
-  return <div className={`mx-auto w-full max-w-[1400px] px-5 ${className}`}>{children}</div>
+  return <div className={`mx-auto w-full max-w-none px-5 ${className}`}>{children}</div>
 }
 
 export default function Home() {
@@ -163,7 +163,7 @@ export default function Home() {
 
         {/* Call to action */}
         <section aria-labelledby="cta" className="bg-dots px-5 py-[100px]">
-          <div className="relative mx-auto flex min-h-[480px] max-w-[1400px] items-center overflow-hidden rounded-[20px] shadow-panel lg:min-h-[602px]">
+          <div className="relative mx-auto flex min-h-[480px] max-w-none items-center overflow-hidden rounded-[20px] shadow-panel lg:min-h-[602px]">
             <PixelField seed={31} layoutKind="hero" />
             <div className="relative px-8 py-16 lg:pl-[300px]">
               <Headline
@@ -177,7 +177,7 @@ export default function Home() {
                 <Link href="/run" className="pill pill-secondary !text-[#333]">
                   Run the sample store
                 </Link>
-                <Link href="#start" className="pill pill-secondary !text-[#333]">
+                <Link href="/signup" className="pill pill-secondary !text-[#333]">
                   Check my store
                 </Link>
               </div>

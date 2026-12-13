@@ -5,7 +5,7 @@ export function SectionBand({ label, seed = 3 }: { label: string; seed?: number 
   return (
     <div
       aria-hidden="true"
-      className="grid h-[72px] grid-cols-[1fr_minmax(0,1400px)_1fr] border-y border-line"
+      className="grid h-[72px] grid-cols-[0px_minmax(0,1fr)_0px] border-y border-line"
     >
       <div className="bg-hatch" />
       <div className="relative overflow-hidden border-x border-line">

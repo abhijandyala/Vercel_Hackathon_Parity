@@ -26,7 +26,7 @@ function Badge({ delay, children }: { delay: number; children: React.ReactNode }
 export function Hero() {
   return (
     <section aria-label="Introduction" className="bg-dots px-5 pt-5">
-      <div className="relative mx-auto flex min-h-[600px] max-w-[1400px] items-center overflow-hidden rounded-[20px] shadow-panel lg:min-h-[722px]">
+      <div className="relative mx-auto flex min-h-[600px] max-w-none items-center overflow-hidden rounded-[20px] shadow-panel lg:min-h-[722px]">
         <PixelField seed={11} layoutKind="hero" />
         <div className="relative mx-auto w-full max-w-[956px] px-6 py-16 sm:px-10">
           <div className="mb-4 flex flex-wrap gap-4">
@@ -59,7 +59,7 @@ export function Hero() {
               Run the sample store
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
-            <Link href="#start" className="pill pill-secondary !text-[#333]">
+            <Link href="/signup" className="pill pill-secondary !text-[#333]">
               <Store aria-hidden="true" className="h-4 w-4" />
               Check my store
             </Link>

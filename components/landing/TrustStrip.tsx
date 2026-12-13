@@ -19,7 +19,7 @@ const BRANDS: { name: string; mark?: BrandKey }[] = [
 
 function Row({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[1fr_minmax(0,1400px)_1fr] border-b border-line">
+    <div className="grid grid-cols-[0px_minmax(0,1fr)_0px] border-b border-line">
       <div className="bg-hatch" />
       <div className="grid grid-cols-[0_minmax(0,1fr)_0] border-x border-line md:grid-cols-[100px_minmax(0,1fr)_100px]">
         <div className="md:border-r md:border-line" />
