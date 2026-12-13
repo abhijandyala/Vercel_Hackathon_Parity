@@ -1,5 +1,18 @@
 # Case 2: start the Driftwell Workstream (click steps)
 
+## Quick version (the full steps are below)
+
+1. Go to https://app.factory.ai → **Settings → Session Defaults** → set Autonomy to **Auto High**.
+2. **Settings → Environments** → click `parity-luma-b1` → **Edit**.
+3. **Add repository** → pick `cibarbia05/parity-sleep-store` → **Done**. In that repo's setup script, type `npm ci`.
+4. Click **Save**, then wait until the status says **Ready** (5 to 15 minutes).
+5. In the sidebar, click **New Workstream** → **Or, start a Custom Workstream**. Name it `Driftwell case 2`.
+6. If asked, choose **Private**. Under **Where should it run?**, choose **Cloud** → `parity-luma-b1` → **Create workstream**.
+7. Copy everything in `docs/submission/workstream/workstream-brief.md`, paste it into the chat, and press Enter.
+8. Copy the page URL from the address bar and send it to us.
+9. If an agent shows **Waiting on you**: approve git push, PR or npm commands. Deny pushes to `main`, merges, and edits to any other file.
+10. When it's done: the **PRs** tab has 4 draft PRs. Send us their links and `case2-result.json` from the **Files** tab. Never click **Merge**.
+
 About 10 minutes of clicking, plus 5 to 15 minutes for the environment to rebuild. Button names come from Factory's docs (docs.factory.com/workstreams and /environments, checked 2026-12-13). Where a docs name might not match your screen exactly, the step says so.
 
 The repo is ready. On GitHub, the baseline tag `S2` and `main` are the same commit, `af0201e` (checked 2026-12-13). Each agent checks this again itself and stops if it no longer holds. Agents and PRs still say "S1" in places, such as `ws/S1-promo` or revision "S1". That is expected: it's the store's revision name.
