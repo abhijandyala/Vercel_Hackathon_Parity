@@ -46,4 +46,6 @@ curl -X POST localhost:3100/api/events -H "x-parity-secret: $SECRET" -H "content
   --data "$(node -e 'console.log(JSON.stringify(require("./fixtures/luma-01.events.json")[0]))')"
 ```
 
+**Board when running locally:** `vercel link` puts a project token (`VERCEL_OIDC_TOKEN`) in `.env.local`. The team's board grants projects access only in preview and production, so a local server using that token is refused. Start the server with the token blanked so it posts as your `vercel login`: `VERCEL_OIDC_TOKEN= npx next start -p 3100`. Deployed previews and production need no change.
+
 `npm test` runs the regression suite. It includes a real-Chromium end-to-end run of B1 → one task → P0 rejected → P1 accepted.
