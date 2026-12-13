@@ -20,6 +20,10 @@ vi.mock('@/workflows/repair-steps', () => ({
   renewStep: async () => ({ held: true }),
   productionIdStep: async () => 'dpl_prod',
   settleTaskStep: async () => 'ok',
+  closeOutStep: async () => {
+    h.calls.push('closeout')
+    return 'blocked'
+  },
   snapshotStep: async () => {
     const a1 = { attempt: 'A1', index: 1, preview_revision: 'P0', status: 'requested', reason: 'initial', source_revision: 'B1' }
     return { source_revision: 'B1', current: a1, attempts: [a1], escalated: false, decisions: [] }
@@ -85,6 +89,14 @@ describe('repairCase: preview build order', () => {
     expect(h.calls).toContain(`build:parity/LUMA-01/A1:ffff:A1:P0`)
     expect(h.calls.filter((c) => c.startsWith('status:')).every((c) => c === 'status:dpl_attempt')).toBe(true)
     expect(h.calls).toContain('preflight:https://attempt.vercel.app:P0')
+  })
+
+  it('an escalated run hands the Board task back (block for a person) as its last act', async () => {
+    h.seedP0 = false
+    const result = await repairCase(issue())
+    expect(result.status).toBe('stopped')
+    expect(h.calls).toContain('escalate:A1:production_changed')
+    expect(h.calls.at(-1)).toBe('closeout')
   })
 
   it('the seeded attempt labels its existing branch first and still preflights its own fresh preview', async () => {

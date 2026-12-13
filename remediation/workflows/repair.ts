@@ -17,6 +17,7 @@ import type { EventOf, ParityEvent } from '@/lib/domain/contract'
 import { decisionToken, retestToken } from '@/lib/store/inbox'
 import {
   claimStep,
+  closeOutStep,
   buildPreviewStep,
   deploymentStatusStep,
   emitStep,
@@ -71,12 +72,22 @@ export async function repairCase(issue: EventOf<'issue.opened'>): Promise<Repair
     return { status: 'escalated', attempt, detail: reason_code }
   }
 
+  let result: RepairResult
   try {
-    return await run()
+    result = await run()
   } catch (error) {
     // A step that ran out of retries: record it on the case instead of failing silently.
-    return escalate(currentAttempt, 'pipeline_error', `The repair pipeline failed: ${(error as Error).message}`)
+    result = await escalate(currentAttempt, 'pipeline_error', `The repair pipeline failed: ${(error as Error).message}`)
   }
+  // Approved/rejected runs settled the task in finish(); anything else hands it back.
+  if (result.status === 'escalated' || result.status === 'stopped') {
+    try {
+      await closeOutStep(caseId, threadRef, runKey)
+    } catch {
+      // The Board refused (e.g. someone else holds the task): the lease lapses on its own.
+    }
+  }
+  return result
 
   async function run(): Promise<RepairResult> {
     // 1. Claim the task. If someone else holds it, wait; never compete.

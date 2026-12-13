@@ -62,6 +62,26 @@ export async function settleTaskStep(
   return r.ok ? 'ok' : r.reason
 }
 
+/**
+ * Hands the Board task back when the run ends without a decision, so it doesn't sit claimed
+ * until the lease lapses. Escalated: block it for a person (kind needs_input) with the reason.
+ * Otherwise (e.g. a stale attempt stopped): release it. A claim that's already over is fine.
+ */
+export async function closeOutStep(caseId: string, threadRef: string, runKey: string): Promise<string> {
+  'use step'
+  if (!isBoardRef(threadRef)) return 'sample_thread'
+  const state = await loadState(caseId)
+  if (state.decision) return 'decided'
+  if (state.escalated) {
+    const event = state.log.find((e) => e.event_id === state.escalated!.event_id)
+    const question = event?.kind === 'repair.escalated' ? event.data.question : ''
+    const r = await board.blockTask(threadRef, runKey, `Escalated (${state.escalated.reason_code}): ${question}`, 'needs_input')
+    return r.ok ? 'blocked' : r.reason
+  }
+  const r = await board.releaseTask(threadRef, runKey)
+  return r.ok ? 'released' : r.reason
+}
+
 // ---------------------------------------------------------------- state
 
 export type AttemptView = {
