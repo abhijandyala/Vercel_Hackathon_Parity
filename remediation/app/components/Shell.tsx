@@ -5,7 +5,16 @@ import '../globals.css'
 export type ShellSection = 'home' | 'luma' | 'case2' | 'other'
 
 /** Page frame shared by the public trace pages. Server component; no client JS. */
-export function Shell({ children, current = 'other' }: { children: React.ReactNode; current?: ShellSection }) {
+export function Shell({
+  children,
+  current = 'other',
+  caseId,
+}: {
+  children: React.ReactNode
+  current?: ShellSection
+  /** The case being viewed when it is not one of the fixed nav entries. */
+  caseId?: string
+}) {
   return (
     <>
       <a className="skip-link" href="#main">
@@ -20,6 +29,11 @@ export function Shell({ children, current = 'other' }: { children: React.ReactNo
             <Link href="/case/LUMA-01" aria-current={current === 'luma' ? 'page' : undefined}>
               Case LUMA-01
             </Link>
+            {current === 'other' && caseId ? (
+              <Link href={`/case/${encodeURIComponent(caseId)}`} aria-current="page">
+                Case {caseId}
+              </Link>
+            ) : null}
             {missionReady ? (
               <Link href="/case/mission" aria-current={current === 'case2' ? 'page' : undefined}>
                 Case 2
