@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canonical, MAX_ATTEMPTS, reduce, replay, type Effect } from './reducer'
 import { caseStatus, findAttempt, initialState } from './state'
 import { named, project, rng, sampleEvents, shuffle, variant } from './test-helpers'
-import type { ParityEvent } from './contract'
+import { parseEvent, type ParityEvent } from './contract'
 
 const CASE = 'LUMA-01'
 const fresh = () => initialState(CASE)
@@ -48,6 +48,22 @@ describe('reduce: the sample case in order', () => {
     })
     expect(state.decision?.outcome).toBe('accepted')
     expect(caseStatus(state)).toBe('decided')
+  })
+
+  it('every event the reducer emits passes parseEvent', () => {
+    const n = named()
+    const laterFail = variant(n.retestP1, { event_id: 'f', run_id: 'R4', at: '2026-12-13T20:10:00Z' }, { status: 'fail' })
+    const claimA3 = variant(n.claimA2, { event_id: 'c3', at: '2026-12-13T20:11:00Z' }, { attempt: 'A3' })
+    const previewP2 = variant(n.previewP1, { event_id: 'p2', at: '2026-12-13T20:12:00Z' }, { attempt: 'A3', preview_revision: 'P2' })
+    const failP2 = variant(n.retestP0, { event_id: 'r3', at: '2026-12-13T20:13:00Z' }, { attempt: 'A3', preview_revision: 'P2' })
+    const runs = [
+      results,
+      replay(fresh(), [...sampleEvents().slice(0, 9), variant(n.decision, { event_id: 'd0' }, { attempt: 'A1', preview_revision: 'P0' })]).results,
+      replay(fresh(), [...sampleEvents().slice(2, 9), laterFail, claimA3, previewP2, failP2]).results,
+    ]
+    const all = runs.flatMap((rs) => rs.flatMap((r) => emitted(r.effects)))
+    expect(new Set(all.map((e) => e.kind))).toEqual(new Set(['review.requested', 'decision.validated', 'repair.escalated']))
+    for (const e of all) expect(parseEvent(JSON.parse(JSON.stringify(e))), e.event_id).toMatchObject({ ok: true })
   })
 
   it('is pure: the input state is not mutated', () => {
@@ -304,7 +320,7 @@ describe('preview lifecycle', () => {
       kind: 'repair.rejected',
       owner: 3,
       at: '2026-12-13T20:03:30Z',
-      data: { thread_ref: 'sample:board:01', attempt: 'A1', reason_code: 'LITERAL_AMOUNT' },
+      data: { thread_ref: 'sample:board:01', attempt: 'A1', reason: 'scope_gate', violations: [{ code: 'LITERAL_AMOUNT', message: 'Hardcodes 3199.' }] },
     }
     const { state, results } = replay(fresh(), [n.issue, n.claimA1, rej])
     expect(results[2].effects).toEqual([{ type: 'start_attempt', attempt: 'A2', reason: 'scope_rejected', parentAttempt: 'A1' }])

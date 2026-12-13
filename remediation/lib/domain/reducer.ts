@@ -120,7 +120,7 @@ function nextAttempt(s: CaseState, from: AttemptState, reason: string, at: strin
       s,
       'repair.escalated',
       from.attempt,
-      { thread_ref: s.issue!.thread_ref, attempt: from.attempt, reason_code: 'max_attempts', question: `Attempt cap (${MAX_ATTEMPTS}) reached after ${reason}; a person must decide the next step.` },
+      { thread_ref: s.issue!.thread_ref, attempt: from.attempt, reason_code: 'max_attempts', answer_owner: 'merchant', question: `Attempt cap (${MAX_ATTEMPTS}) reached after ${reason}; a person must decide the next step.` },
       at,
     )
     s.escalated = { event_id: p3EventId(s.case_id, from.attempt, 'repair.escalated'), reason_code: 'max_attempts' }
@@ -383,7 +383,7 @@ function onDecisionRecorded(s: CaseState, e: EventOf<'decision.recorded'>, now: 
     'decision.validated',
     e.data.attempt,
     {
-      thread_ref: s.issue?.thread_ref,
+      thread_ref: s.issue!.thread_ref,
       attempt: e.data.attempt,
       preview_revision: e.data.preview_revision,
       decision: e.data.decision,
@@ -425,7 +425,7 @@ function onPreviewRetired(s: CaseState, e: EventOf<'preview.retired'>): StepResu
 function onRepairRejected(s: CaseState, e: EventOf<'repair.rejected'>): StepResult {
   const a = findAttempt(s, e.data.attempt)!
   a.status = 'rejected'
-  a.rejected = { event_id: e.event_id, reason_code: e.data.reason_code }
+  a.rejected = { event_id: e.event_id, reason_code: e.data.reason }
   if (s.current_attempt !== a.attempt || s.decision || s.escalated) {
     markHistorical(s, e.event_id)
     return applied([], 'historical')
@@ -454,7 +454,7 @@ function step(s: CaseState, e: ParityEvent, now: string | undefined): StepResult
     case 'repair.rejected':
       return onRepairRejected(s, e)
     case 'repair.escalated':
-      s.escalated ??= { event_id: e.event_id, reason_code: e.data.reason_code }
+      s.escalated ??= { event_id: e.event_id, reason_code: e.data.reason_code ?? 'escalated' }
       return applied()
     case 'repair.released': {
       const a = findAttempt(s, e.data.attempt)!

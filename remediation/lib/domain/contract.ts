@@ -89,17 +89,26 @@ export const issueOpenedData = z.looseObject({
   allowed_scope_id: z.string().optional(),
 })
 
+export const gateViolation = z.looseObject({
+  code: z.string(),
+  path: z.string().optional(),
+  line: z.string().optional(),
+  message: z.string(),
+})
+
 /** Scope-gate verdict as carried on v1.1 repair events. */
 export const scopeGateResult = z.looseObject({
   status: z.enum(['pass', 'reject', 'no_patch']),
-  violations: z.array(
-    z.looseObject({
-      code: z.string(),
-      path: z.string().optional(),
-      line: z.string().optional(),
-      message: z.string(),
-    }),
-  ),
+  violations: z.array(gateViolation),
+  files: z
+    .array(
+      z.looseObject({
+        path: z.string(),
+        status: z.string(),
+        patch: z.string().optional(),
+      }),
+    )
+    .optional(),
 })
 
 export const workerCheck = z.looseObject({
@@ -108,7 +117,29 @@ export const workerCheck = z.looseObject({
   detail: z.string().optional(),
 })
 
-const textOrList = z.union([z.string(), z.array(z.string())])
+/** Amounts the preflight read from one path of the preview. */
+const preflightQuote = z.looseObject({
+  line_cents: cents,
+  discount_cents: cents,
+  shipping_cents: cents,
+  base_cents: cents,
+})
+
+/** Person 3's own pre-handoff check of the preview (a worker check, not Person 2's verdict). */
+export const preflight = z.looseObject({
+  at: utc.optional(),
+  observed_revision: z.string().optional(),
+  quotes: z
+    .record(
+      z.string(), // cohort: new | returning
+      z.looseObject({ browser: preflightQuote.optional(), agent_tool: preflightQuote.optional() }),
+    )
+    .optional(),
+  production_deployment_before: z.string().nullable().optional(),
+  production_deployment_after: z.string().nullable().optional(),
+})
+
+export const repairOrigin = z.enum(['factory', 'seeded_by_team'])
 
 /** v1.1 optional fields shared by repair.claimed and preview.ready. */
 const repairV11 = {
@@ -117,7 +148,7 @@ const repairV11 = {
   parent_attempt: z.string().min(1).optional(),
   attempt_reason: z.string().optional(),
   /** "factory" for a real Factory run, "seeded_by_team" for the labeled P0 candidate. */
-  origin: z.string().optional(),
+  origin: repairOrigin.optional(),
   deployment_id: z.string().optional(),
   targets: z
     .looseObject({
@@ -128,12 +159,13 @@ const repairV11 = {
   pr_url: z.string().optional(),
   diff_url: z.string().optional(),
   factory_session_ref: z.string().optional(),
-  summary: z.string().optional(),
-  unchanged_behavior: textOrList.optional(),
-  remaining_risks: textOrList.optional(),
+  summary: z.looseObject({ customer_impact: z.string() }).optional(),
+  unchanged_behavior: z.array(z.string()).optional(),
+  remaining_risks: z.array(z.string()).optional(),
   worker_checks: z.array(workerCheck).optional(),
   expires_at: utc.optional(),
   scope_gate: scopeGateResult.optional(),
+  preflight: preflight.optional(),
 }
 
 export const repairClaimedData = z.looseObject({
@@ -190,18 +222,21 @@ export const decisionRecordedData = z.looseObject({
 export const repairRejectedData = z.looseObject({
   thread_ref: ref,
   attempt: z.string().min(1),
-  reason_code: z.string().min(1),
+  /** e.g. scope_gate, no_patch, LITERAL_AMOUNT. */
+  reason: z.string().min(1),
+  violations: z.array(gateViolation),
   message: z.string().optional(),
-  violations: scopeGateResult.shape.violations.optional(),
   artifact_ref: ref.optional(),
   pr_url: z.string().optional(),
 })
 
 export const repairEscalatedData = z.looseObject({
   thread_ref: ref,
-  attempt: z.string().min(1).optional(),
-  reason_code: z.string().min(1),
-  question: z.string().optional(),
+  attempt: z.string().min(1),
+  question: z.string().min(1),
+  /** Who must answer, e.g. "merchant" or an owner number. */
+  answer_owner: z.union([z.string().min(1), z.number().int()]),
+  reason_code: z.string().optional(),
   evidence_refs: z.array(ref).optional(),
 })
 
@@ -227,17 +262,18 @@ export const reviewRequestedData = z.looseObject({
 })
 
 export const decisionValidatedData = z.looseObject({
-  thread_ref: ref.optional(),
+  thread_ref: ref,
   attempt: z.string().min(1),
   preview_revision: z.string().min(1),
-  decision: decisionValue,
   outcome: z.enum(['accepted', 'rejected']),
   reason_code: z.string().optional(),
-  decision_event_id: z.string().min(1),
-  production_changed: z.boolean(),
+  decision: decisionValue.optional(),
+  decision_event_id: z.string().min(1).optional(),
+  production_changed: z.boolean().optional(),
 })
 
 export const connectionUpdatedData = z.looseObject({
+  thread_ref: ref,
   connection: z.string().min(1),
   status: z.string().min(1),
   detail: z.string().optional(),

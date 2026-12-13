@@ -1,0 +1,35 @@
+{
+  "_instructions": "Filled by the lead when the Factory Mission completes. Status words: pending | pass | fail | blocked | review | unavailable. Use opaque refs only (no tokens, no private URLs). Set provenance to 'recorded' with recorded_at (ISO UTC) and revision once real.",
+  "status": "pending",
+  "case_id": "CASE-2",
+  "title": "Factory Mission: second repair case",
+  "summary": "",
+  "provenance": "pending",
+  "recorded_at": null,
+  "revision": null,
+  "mission_ref": null,
+  "pr": {
+    "url": null,
+    "title": null,
+    "status": "pending"
+  },
+  "preview": {
+    "url": null,
+    "revision": null
+  },
+  "features": [
+    {
+      "name": "Feature 1",
+      "status": "pending",
+      "detail": ""
+    }
+  ],
+  "assertions": [
+    {
+      "id": "VC-1",
+      "text": "Validation contract assertion",
+      "status": "pending",
+      "evidence_ref": null
+    }
+  ]
+}

@@ -76,6 +76,49 @@ describe('parseEvent', () => {
     expect(r.ok).toBe(true)
   })
 
+  it('accepts the agreed v1.1 preview.ready fields (UI/pipeline names)', () => {
+    const r = parseEvent({
+      ...base,
+      version: '1.1',
+      data: {
+        ...base.data,
+        origin: 'factory',
+        factory_session_ref: 'factory:sess_1',
+        pr_url: 'https://github.com/o/r/pull/2',
+        diff_url: 'https://github.com/o/r/pull/2.diff',
+        deployment_id: 'dpl_1',
+        expires_at: '2026-12-14T08:00:00Z',
+        summary: { customer_impact: 'New shoppers asking an agent now get $31.99.', technical: 'reuse rule' },
+        unchanged_behavior: ['returning shoppers pay $39.99'],
+        remaining_risks: ['other promotions untested'],
+        worker_checks: [{ name: 'droid stop hook probe', status: 'pass', detail: '3199/3999' }],
+        scope_gate: { status: 'pass', violations: [], files: [{ path: 'lib/store/agent-quote.ts', status: 'modified', patch: '@@' }] },
+        preflight: {
+          at: '2026-12-13T20:06:50Z',
+          observed_revision: 'P0',
+          quotes: { new: { browser: { line_cents: 3199, discount_cents: 800, shipping_cents: 0, base_cents: 3999 } } },
+          production_deployment_before: 'dpl_prod',
+          production_deployment_after: 'dpl_prod',
+        },
+      },
+    })
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true })
+    expect(parseEvent({ ...base, data: { ...base.data, origin: 'someone_else' } })).toMatchObject({ ok: false, reason: 'invalid_data' })
+  })
+
+  it('parses the P3 kinds with the agreed field names, and requires thread_ref', () => {
+    const p3 = (kind: string, data: Record<string, unknown>) =>
+      parseEvent({ version: '1.1', event_id: `p3:LUMA-01:A1:${kind}`, case_id: 'LUMA-01', run_id: 'R1', kind, owner: 3, at: '2026-12-13T20:04:00Z', data })
+    const t = { thread_ref: 'sample:board:01' }
+    expect(p3('repair.rejected', { ...t, attempt: 'A1', reason: 'scope_gate', violations: [{ code: 'LITERAL_AMOUNT', message: 'x' }] }).ok).toBe(true)
+    expect(p3('repair.escalated', { ...t, attempt: 'A1', question: 'Which rule applies?', answer_owner: 'merchant' }).ok).toBe(true)
+    expect(p3('preview.retired', { ...t, attempt: 'A1', preview_revision: 'P0', reason: 'undo_rehearsal' }).ok).toBe(true)
+    expect(p3('review.requested', { ...t, attempt: 'A2', preview_revision: 'P1', retest_run_id: 'R3' }).ok).toBe(true)
+    expect(p3('decision.validated', { ...t, attempt: 'A2', preview_revision: 'P1', outcome: 'rejected', reason_code: 'revision_not_current' }).ok).toBe(true)
+    expect(p3('connection.updated', { ...t, connection: 'factory', status: 'ready' }).ok).toBe(true)
+    expect(p3('review.requested', { attempt: 'A2', preview_revision: 'P1', retest_run_id: 'R3' })).toMatchObject({ ok: false, reason: 'invalid_data' })
+  })
+
   it('accepts the optional additions on decision.recorded and retest.checked', () => {
     const d = sample.events[9]
     expect(parseEvent({ ...d, data: { ...d.data, reason: 'looks right', thread_ref: 'sample:board:01', retest_run_id: 'R3' } }).ok).toBe(true)
