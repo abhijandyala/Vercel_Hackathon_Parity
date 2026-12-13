@@ -1,12 +1,12 @@
 /**
  * Private, write-once object storage for the event log and artifacts.
  *
- * Vercel Blob (private store) when credentials exist: `BLOB_READ_WRITE_TOKEN`, or on
+ * Vercel Blob (private store, through lib/integrations/blob) when credentials exist: `BLOB_READ_WRITE_TOKEN`, or on
  * Vercel the OIDC pair (`VERCEL_OIDC_TOKEN` + `BLOB_STORE_ID`). Otherwise an in-memory
  * map on `globalThis`, for `next dev` without a store and for tests. Never logs
  * contents or credentials.
  */
-import { get, head, list, put } from '@vercel/blob'
+import { getArtifact, listArtifacts, putArtifact } from '@/lib/integrations/blob'
 
 export type PutOutcome = 'written' | 'exists'
 
@@ -47,38 +47,18 @@ class BlobStore implements ObjectStore {
   readonly kind = 'blob' as const
 
   async putOnce(path: string, body: string, contentType: string): Promise<PutOutcome> {
-    try {
-      await put(path, body, {
-        access: 'private',
-        addRandomSuffix: false,
-        allowOverwrite: false,
-        contentType,
-      })
-      return 'written'
-    } catch (error) {
-      // Overwrite refused (or a lost response after a successful write): check presence.
-      const existing = await head(path).catch(() => null)
-      if (existing) return 'exists'
-      throw error
-    }
+    const r = await putArtifact(path, body, contentType)
+    return r.existed ? 'exists' : 'written'
   }
 
   async list(prefix: string): Promise<string[]> {
-    const paths: string[] = []
-    let cursor: string | undefined
-    do {
-      const page = await list({ prefix, cursor, limit: 1000 })
-      for (const b of page.blobs) paths.push(b.pathname)
-      cursor = page.hasMore ? page.cursor : undefined
-    } while (cursor)
-    return paths.sort()
+    return (await listArtifacts(prefix)).map((b) => b.pathname).sort()
   }
 
   async read(path: string) {
-    const result = await get(path, { access: 'private' })
-    if (!result || result.statusCode !== 200 || !result.stream) return null
-    const body = await new Response(result.stream).text()
-    return { body, contentType: result.blob.contentType ?? 'application/octet-stream' }
+    const r = await getArtifact(path)
+    if (!r) return null
+    return { body: await new Response(r.stream).text(), contentType: r.contentType || 'application/octet-stream' }
   }
 }
 
