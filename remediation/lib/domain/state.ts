@@ -43,7 +43,7 @@ export type AttemptState = {
   /** Expected preview revision: P<index-1>. */
   preview_revision: string
   status: AttemptStatus
-  reason: string // initial | control_failed | main_failed | scope_rejected | source_changed | claimed
+  reason: string // initial | control_failed | main_failed | scope_rejected | no_pr | deployment_failed | deployment_timeout | preflight_failed | no_patch | preview_expired | source_changed | claimed
   parent_attempt?: string
   source_revision: string
   claim?: { event_id: string; at: string; operator: string }

@@ -326,6 +326,31 @@ describe('preview lifecycle', () => {
     expect(results[2].effects).toEqual([{ type: 'start_attempt', attempt: 'A2', reason: 'scope_rejected', parentAttempt: 'A1' }])
     expect(state.current_attempt).toBe('A2')
   })
+
+  it.each([
+    ['no_pr', 'no_pr'],
+    ['deployment_failed', 'deployment_failed'],
+    ['deployment_timeout', 'deployment_timeout'],
+    ['preflight_failed', 'preflight_failed'],
+    ['no_patch', 'no_patch'],
+    ['scope_gate', 'scope_rejected'],
+    ['  ', 'scope_rejected'],
+  ])('repair.rejected reason %j starts the next attempt with reason %j', (reason, expected) => {
+    const rej: ParityEvent = {
+      version: '1.1',
+      event_id: 'p3:LUMA-01:A1:repair.rejected',
+      case_id: CASE,
+      run_id: 'R1',
+      kind: 'repair.rejected',
+      owner: 3,
+      at: '2026-12-13T20:03:30Z',
+      data: { thread_ref: 'sample:board:01', attempt: 'A1', reason, violations: [] },
+    }
+    const { state, results } = replay(fresh(), [n.issue, n.claimA1, rej])
+    expect(results[2]).toMatchObject({ outcome: 'applied', reason: expected })
+    expect(results[2].effects).toEqual([{ type: 'start_attempt', attempt: 'A2', reason: expected, parentAttempt: 'A1' }])
+    expect(findAttempt(state, 'A2')?.reason).toBe(expected)
+  })
 })
 
 describe('retest binds to the tested revision', () => {

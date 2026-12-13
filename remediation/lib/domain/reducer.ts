@@ -461,7 +461,19 @@ function onRepairRejected(s: CaseState, e: EventOf<'repair.rejected'>): StepResu
     markHistorical(s, e.event_id)
     return applied([], 'historical')
   }
-  return applied(nextAttempt(s, a, 'scope_rejected', e.at), 'scope_rejected')
+  const reason = attemptReasonForRejection(e.data.reason)
+  return applied(nextAttempt(s, a, reason, e.at), reason)
+}
+
+/**
+ * The next attempt's reason after a repair.rejected: the pipeline's own reason
+ * (no_pr, deployment_failed, deployment_timeout, preflight_failed, no_patch, ...),
+ * with `scope_gate` named `scope_rejected`, and `scope_rejected` when none is given.
+ */
+function attemptReasonForRejection(reason: string | undefined): string {
+  const r = reason?.trim()
+  if (!r || r === 'scope_gate') return 'scope_rejected'
+  return r
 }
 
 function step(s: CaseState, e: ParityEvent, now: string | undefined): StepResult {
