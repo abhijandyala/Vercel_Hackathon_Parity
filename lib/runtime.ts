@@ -1,4 +1,6 @@
 import { board } from '@vercel/board';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
 import type { Envelope } from './contract/types';
 import { MemoryBoard } from './board/memory';
@@ -47,6 +49,16 @@ async function publish(e: Envelope) {
   if (failed.length) throw new Error(failed.map((f) => String(f.reason?.message ?? f.reason)).join('; '));
 }
 
+export const evidenceDir = () => env('PARITY_EVIDENCE_DIR', join(process.cwd(), 'evidence'));
+
+/** Writes a screenshot and returns its ref, e.g. evidence:sample-luma-B1-new-read_cart-mxm….png */
+async function saveEvidence(label: string, png: Buffer): Promise<string> {
+  const file = `${label.replace(/[^A-Za-z0-9_-]+/g, '-')}-${Date.now().toString(36)}.png`;
+  await mkdir(evidenceDir(), { recursive: true });
+  await writeFile(join(evidenceDir(), file), png);
+  return `evidence:${file}`;
+}
+
 let browserPromise: Promise<Browser> | null = null;
 const getBrowser = () => (browserPromise ??= chromium.launch());
 
@@ -64,6 +76,7 @@ export function runtime(): Runtime {
       browser: getBrowser,
       model: () => env('PARITY_AGENT_MODEL', 'anthropic/claude-sonnet-5.5'),
       resolveTarget,
+      saveEvidence,
     }),
     publish,
     newRunId: () => `V${Date.now().toString(36)}${(++seq).toString(36)}`,

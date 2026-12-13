@@ -35,6 +35,20 @@ describe('browser shopper (Path A)', () => {
     expect(r.steps.map((s) => s.step)).toEqual(['open_product', 'select_variant', 'add_to_cart', 'select_shipping', 'read_cart']);
   }, 30_000);
 
+  it('saves a screenshot of each decisive step and records its ref', async () => {
+    const saved: Array<{ step: string; bytes: number }> = [];
+    const r = await runBrowserShopper({
+      browser, storeUrl: store.url, cohort: 'new', item,
+      saveEvidence: async (step, png) => {
+        saved.push({ step, bytes: png.length });
+        return `evidence:test:${step}`;
+      },
+    });
+    expect(saved.map((s) => s.step)).toEqual(['select_variant', 'read_cart']);
+    expect(saved.every((s) => s.bytes > 1000)).toBe(true); // real PNGs
+    expect(r.steps.filter((s) => s.evidence_ref).map((s) => s.evidence_ref)).toEqual(['evidence:test:select_variant', 'evidence:test:read_cart']);
+  }, 30_000);
+
   it('uses a fresh, isolated cart per session', async () => {
     const [a, b] = await Promise.all([
       runBrowserShopper({ browser, storeUrl: store.url, cohort: 'new', item }),

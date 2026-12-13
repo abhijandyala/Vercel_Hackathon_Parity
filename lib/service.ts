@@ -49,21 +49,25 @@ export function createVerifierService(deps: VerifierDeps) {
   async function onRunRequested(env: Envelope<'run.requested', RunRequestedData>, out: HandleOutcome) {
     const d = env.data;
     const scenario = resolveScenario(d)!;
+    // Two fresh sessions: one to observe, one to reproduce (PRD p.7 / p.9).
+    const started_at = deps.now();
+    let execution: RunCheckedData['execution'];
     const evalOnce = async () => {
       let run;
       try {
         run = await deps.runShoppers({ targetRevision: d.target_revision, target: `${d.store_ref}:${d.target_revision}`, cohorts: d.cohort, item: scenario.item });
+        execution = run.execution ?? execution;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         run = { observed: {}, observedRevision: {}, pathErrors: Object.fromEntries(d.cohort.map((c) => [c, { browser: why, agent_tool: why }])) };
       }
       return evaluate({ ...scenario, cohorts: d.cohort, targetRevision: d.target_revision, observed: run.observed, observedRevision: run.observedRevision, pathErrors: run.pathErrors });
     };
-    // Two fresh sessions: one to observe, one to reproduce (PRD p.7 / p.9).
     const attempts = [await evalOnce(), await evalOnce()];
     const stable = sameOutcome(attempts[0], attempts[1]);
 
     const data: RunCheckedData = toRunChecked(attempts[0], { snapshot: d.snapshot, target_revision: d.target_revision });
+    data.execution = { ...execution, started_at, finished_at: deps.now(), attempts: attempts.length };
     if (!stable) Object.assign(data, { status: 'review', reason: 'unstable_results' });
     await emit({ version: '1.0', event_id: `${env.case_id}:${env.run_id}:run.checked`, case_id: env.case_id, run_id: env.run_id, kind: 'run.checked', owner: 2, at: deps.now(), data }, out);
 

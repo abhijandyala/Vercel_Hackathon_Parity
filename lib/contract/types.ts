@@ -80,6 +80,8 @@ export interface RunCheckedData {
   coverage: Coverage;
   /** Person 2 extension: one explanation per check (PRD p.8). Extra keys are allowed by the contract. */
   checks?: Check[];
+  /** Person 2 extension: what actually ran, and when (PRD p.7 "provider-specific execution"). */
+  execution?: Execution;
 }
 
 export interface IssueOpenedData {
@@ -124,6 +126,15 @@ export interface DecisionRecordedData {
   preview_revision: string;
   decision: string;
   production_changed: boolean;
+}
+
+export interface Execution {
+  started_at?: string;
+  finished_at?: string;
+  attempts?: number;
+  agent_model?: string;
+  browser?: string;
+  agent_tools?: string[];
 }
 
 export type Gate = 'evidence' | 'context' | 'identity' | 'rules' | 'action' | 'faithfulness';

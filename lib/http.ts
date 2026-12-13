@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import type { Envelope } from './contract/types';
 import type { HandleOutcome } from './service';
 import type { Ledger } from './verifier/ledger';
@@ -35,4 +37,18 @@ export async function handleEventsGet(req: Request, ledger: Ledger, secret: stri
   if (!caseId) return Response.json({ error: 'case_id required' }, { status: 400 });
   const events = ledger.events(caseId);
   return Response.json({ events, state: ledger.state(caseId), measurement: measure(events) });
+}
+
+/** Serves a saved screenshot by its evidence ref ("evidence:<file>.png"). Files only, no paths. */
+export async function handleEvidenceGet(req: Request, dir: string, secret: string): Promise<Response> {
+  if (!authorized(req, secret)) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const ref = new URL(req.url).searchParams.get('ref') ?? '';
+  const file = ref.replace(/^evidence:/, '');
+  if (!file || basename(file) !== file || !file.endsWith('.png')) return Response.json({ error: 'invalid ref' }, { status: 400 });
+  try {
+    const png = await readFile(join(dir, file));
+    return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=31536000, immutable' } });
+  } catch {
+    return Response.json({ error: 'not found' }, { status: 404 });
+  }
 }

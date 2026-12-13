@@ -31,6 +31,39 @@ describe('shopper runner', () => {
     expect(r.attempts.filter((a) => a.path === 'browser')).toHaveLength(2);
   });
 
+  it('puts screenshot refs in the evidence and names the model and browser used', async () => {
+    const run = createShopperRunner({
+      ...base,
+      paths: {
+        browser: async () => ({ quote: q(3199), revision: 'B1', steps: [{ step: 'read_cart', at: 't', evidence_ref: 'evidence:abc.png' }] }),
+        agent: async () => ({ quote: q(3999), revision: 'B1', reported_line_cents: 3999, final_text: '', tool_calls: [], model_id: 'anthropic/claude-sonnet-5.5' }),
+      },
+    });
+    const r = await run(req);
+    expect(r.observed.new?.evidence_refs).toContain('evidence:abc.png');
+    expect(r.execution).toMatchObject({ agent_model: 'anthropic/claude-sonnet-5.5', browser: 'chromium' });
+  });
+
+  it('labels each saved screenshot with its target, cohort and step', async () => {
+    const labels: string[] = [];
+    const run = createShopperRunner({
+      ...base,
+      saveEvidence: async (label) => {
+        labels.push(label);
+        return 'evidence:x.png';
+      },
+      paths: {
+        browser: async (i) => {
+          await i.saveEvidence!('read_cart', Buffer.from('png'));
+          return { quote: q(3199), revision: 'B1', steps: [] };
+        },
+        agent: async () => ({ quote: q(3999), revision: 'B1', reported_line_cents: 3999, final_text: '', tool_calls: [], model_id: 'm' }),
+      },
+    });
+    await run(req);
+    expect(labels).toEqual(['sample:store:B1:new:read_cart']);
+  });
+
   it('gives up after one retry and reports the path as unavailable', async () => {
     const run = createShopperRunner({
       ...base,

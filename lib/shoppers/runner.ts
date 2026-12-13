@@ -65,7 +65,10 @@ export function createShopperRunner(deps: RunnerDeps) {
       req.cohorts.map(async (cohort) => {
         const [b, a] = await Promise.all([
           withRetry(cohort, 'browser', attempts, () =>
-            shopBrowser({ browser, storeUrl, cohort, item: req.item, saveEvidence: deps.saveEvidence }),
+            shopBrowser({
+              browser, storeUrl, cohort, item: req.item,
+              saveEvidence: deps.saveEvidence && ((step, png) => deps.saveEvidence!(`${req.target}:${cohort}:${step}`, png)),
+            }),
           ),
           withRetry(cohort, 'agent_tool', attempts, () => shopAgent({ model: deps.model(), storeUrl, cohort, item: req.item })),
         ]);
@@ -96,6 +99,11 @@ export function createShopperRunner(deps: RunnerDeps) {
     return {
       observed: Object.fromEntries(perCohort.map(([c, o]) => [c, o])),
       observedRevision,
+      execution: {
+        browser: 'chromium',
+        agent_model: attempts.map((a) => (a.detail as AgentShopperResult).model_id).find(Boolean),
+        agent_tools: ['quote_cart'],
+      },
       pathErrors: Object.fromEntries(perCohort.map(([c, , , , errs]) => [c, errs])),
       attempts,
     };

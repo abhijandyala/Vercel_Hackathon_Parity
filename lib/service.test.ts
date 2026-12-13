@@ -50,6 +50,12 @@ describe('verifier service', () => {
     expect(published[1].data).toMatchObject({ thread_ref: board.tasks[0].id, fingerprint: 'luma|offer|LUMA-100|holiday|US|new|agent_quote' });
   });
 
+  it('records when the run happened and what executed it', async () => {
+    const { svc, published } = setup();
+    await svc.handle(ev(1));
+    expect((published[0].data as any).execution).toMatchObject({ started_at: '2026-12-13T20:01:00Z', finished_at: '2026-12-13T20:01:00Z', attempts: 2 });
+  });
+
   it('marks inconsistent attempts as review and opens no task', async () => {
     const { svc, published, board } = setup(fixtureRunner(['B1', 'P1']));
     await svc.handle(ev(1));

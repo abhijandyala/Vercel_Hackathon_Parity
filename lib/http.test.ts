@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/luma-01.events.json';
 import type { Envelope } from './contract/types';
-import { handleEventsGet, handleEventsPost } from './http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { handleEvidenceGet, handleEventsGet, handleEventsPost } from './http';
 import { Ledger } from './verifier/ledger';
 
 const ev = (n: number) => structuredClone((fixture as unknown as Envelope[])[n - 1]);
@@ -39,6 +42,25 @@ describe('POST /api/events', () => {
     expect((await handleEventsPost(post(ev(1)), svc, SECRET)).status).toBe(200);
     expect((await handleEventsPost(post(ev(3)), svc, SECRET)).status).toBe(202); // quarantined: parent run.checked missing
     expect((await handleEventsPost(post({ ...ev(2), version: '9.0' }), svc, SECRET)).status).toBe(422);
+  });
+});
+
+describe('GET /api/evidence', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ev-'));
+  writeFileSync(join(dir, 'shot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const get = (ref: string, secret = SECRET) => handleEvidenceGet(new Request(`http://x/api/evidence?ref=${encodeURIComponent(ref)}`, { headers: { 'x-parity-secret': secret } }), dir, SECRET);
+
+  it('serves a saved screenshot by its evidence ref', async () => {
+    const res = await get('evidence:shot.png');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await res.arrayBuffer())[1]).toBe(0x50);
+  });
+
+  it('refuses path traversal, unknown files and missing secrets', async () => {
+    expect((await get('evidence:../package.json')).status).toBe(400);
+    expect((await get('evidence:nope.png')).status).toBe(404);
+    expect((await get('evidence:shot.png', 'wrong')).status).toBe(401);
   });
 });
 

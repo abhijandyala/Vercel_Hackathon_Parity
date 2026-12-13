@@ -38,7 +38,7 @@ export async function runBrowserShopper(input: BrowserShopperInput): Promise<Bro
   const step = async (name: BrowserStep, fn: () => Promise<void>, decisive = false) => {
     current = name;
     await fn();
-    const evidence_ref = decisive && input.saveEvidence ? await input.saveEvidence(name, await page.screenshot()) : undefined;
+    const evidence_ref = decisive && input.saveEvidence ? await input.saveEvidence(name, await page.screenshot({ mask: [page.locator('[data-pii]')] })) : undefined;
     steps.push({ step: name, at: new Date().toISOString(), ...(evidence_ref ? { evidence_ref } : {}) });
   };
 

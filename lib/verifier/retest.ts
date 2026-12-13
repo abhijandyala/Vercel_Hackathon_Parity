@@ -18,6 +18,8 @@ export interface ShopperRunResult {
   observed: Partial<Record<Cohort, CohortObservation>>;
   /** Revision each path's target reported serving. */
   observedRevision: Partial<Record<Path, string>>;
+  /** What executed the run. */
+  execution?: import('../contract/types').Execution;
   /** Why a path produced no quote. */
   pathErrors?: Partial<Record<Cohort, Partial<Record<Path, string>>>>;
 }
