@@ -9,6 +9,7 @@ import { p3EventId, nowUtc } from '@/lib/domain/ids'
 import { DEFAULT_ALLOWLIST, gatePatch, type GateResult } from '@/lib/domain/scope-gate'
 import type { CaseState, DecisionRecord } from '@/lib/domain/state'
 import * as board from '@/lib/integrations/board'
+import { buildReplyText } from '@/lib/integrations/board'
 import { triggerRepair } from '@/lib/integrations/factory'
 import { findPrForBranch, getPrFiles } from '@/lib/integrations/github'
 import { probeQuote, probeRevision } from '@/lib/integrations/store-probe'
@@ -129,20 +130,34 @@ export async function emitStep<K extends OwnKind>(
   kind: K,
   data: EventOf<K>['data'],
   extras: PublishExtras = {},
+  discriminator?: string,
 ): Promise<{ event_id: string; outcome: string; reason?: string }> {
   'use step'
   const event = {
     version: EMIT_VERSION,
-    event_id: p3EventId(issue.case_id, attempt, kind),
+    event_id: p3EventId(issue.case_id, attempt, kind, discriminator),
     case_id: issue.case_id,
     run_id: issue.run_id,
     kind,
     owner: KIND_OWNER[kind],
     at: nowUtc(),
-    data,
+    data: fitBoardReply(kind, issue.case_id, data, extras),
   } as ParityEvent
   const r = await recordOwn(event, extras)
   return { event_id: event.event_id, outcome: r.outcome, reason: r.reason }
+}
+
+/** Board replies must stay under 10,000 characters; keep a margin. */
+const REPLY_BUDGET = 9_000
+
+/** Drops inline patches (the full diff stays at diff_url and in the attachment) when the reply would be too long. */
+export function fitBoardReply<D>(kind: string, caseId: string, data: D, extras: PublishExtras): D {
+  const files = (data as { scope_gate?: { files?: { patch?: string }[] } }).scope_gate?.files
+  if (!files?.some((f) => f.patch)) return data
+  const probe = { version: EMIT_VERSION, event_id: 'x', case_id: caseId, run_id: 'x', kind, owner: 3, at: 'x', data: data as Record<string, unknown> }
+  if (buildReplyText(probe, extras.reply).length <= REPLY_BUDGET) return data
+  const d = data as { scope_gate: { files: { patch?: string }[] } }
+  return { ...d, scope_gate: { ...d.scope_gate, files: d.scope_gate.files.map((f) => ({ ...f, patch: undefined })) } } as D
 }
 
 export async function escalateStep(
@@ -159,7 +174,7 @@ export async function escalateStep(
     question: question.slice(0, 500),
     answer_owner,
     reason_code,
-  })
+  }, {}, reason_code)
 }
 
 // ---------------------------------------------------------------- repair
@@ -228,9 +243,13 @@ export type DroidReport = {
   injection_observed?: boolean
 }
 
+/** The report is the Droid's free text: cap it so the preview.ready reply always fits the Board. */
+const FIELD_MAX = 300
+const ITEMS_MAX = 5
+const clip = (v: string) => (v.length > FIELD_MAX ? `${v.slice(0, FIELD_MAX - 1)}…` : v)
 const strings = (v: unknown): string[] | undefined =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined)
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, ITEMS_MAX).map(clip) : undefined
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? clip(v) : undefined)
 
 export function parseDroidReport(body: string): DroidReport | null {
   const blocks = [...body.matchAll(/```json\s*\n([\s\S]*?)\n```/g)]
@@ -253,10 +272,11 @@ export function parseDroidReport(body: string): DroidReport | null {
     remaining_risks: strings(raw.remaining_risks),
     worker_checks: checks
       .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === 'object')
+      .slice(0, ITEMS_MAX)
       .map((c) => ({
         name: str(c.name) ?? 'check',
         status: str(c.result) ?? 'unknown',
-        ...(str(c.notes) ? { detail: str(c.notes)!.slice(0, 300) } : {}),
+        ...(str(c.notes) ? { detail: str(c.notes) } : {}),
       })),
     injection_observed: raw.injection_observed === true,
   }
@@ -369,6 +389,9 @@ export async function preflightStep(url: string, expectedRevision: string, produ
   const revisions = { index, new: qNew.revision, returning: qReturning.revision }
   for (const [path, rev] of Object.entries(revisions)) {
     if (rev !== expectedRevision) problems.push(`${path} reports revision ${rev}, expected ${expectedRevision}`)
+  }
+  for (const [cohort, q] of [['new', qNew], ['returning', qReturning]] as const) {
+    if (q.quote.next_action !== 'review_cart') problems.push(`${cohort} quote next_action is ${String(q.quote.next_action)}, expected review_cart`)
   }
   const productionChanged = prodNow !== productionAtStart
   if (productionChanged) problems.push('production deployment changed during the run')

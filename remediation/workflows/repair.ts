@@ -192,7 +192,7 @@ async function runAttempt(
   // Branch-scoped preview env names the revision the preview must report.
   await setRevisionEnvStep(branch, revision)
 
-  await emitStep(issue, attempt.attempt, 'repair.claimed', {
+  const claimed = await emitStep(issue, attempt.attempt, 'repair.claimed', {
     thread_ref: threadRef,
     attempt: attempt.attempt,
     operator: OPERATOR,
@@ -203,6 +203,8 @@ async function runAttempt(
     ...(attempt.parent_attempt ? { parent_attempt: attempt.parent_attempt } : {}),
     origin: seeded ? 'seeded_by_team' : 'factory',
   })
+  // e.g. source_mismatch: the reducer moved on (a newer source) before this attempt started.
+  if (claimed.outcome === 'rejected' || claimed.outcome === 'duplicate') return 'next'
 
   if (!seeded) {
     const prior = snap.attempts.filter((a) => a.index < attempt.index)
@@ -219,6 +221,9 @@ async function runAttempt(
     await sleep('30s')
   }
   if (!pr) return reject('no_pr', `No PR from branch ${branch} within 20 minutes`)
+
+  // A newer source revision may have made another attempt current while the Droid worked.
+  if (!(await stillCurrent(caseId, attempt.attempt))) return 'next'
 
   // The Droid stopped to ask (needs_input, cannot_reproduce, out_of_scope): a person answers.
   const report = pr.report
@@ -282,8 +287,13 @@ async function runAttempt(
   const conflict = await retestHook.getConflict()
   if (conflict) return reject('retest_hook_conflict', `Retest hook held by run ${conflict.runId}`)
 
+  if (!(await stillCurrent(caseId, attempt.attempt))) {
+    retestHook.dispose()
+    return 'next'
+  }
+
   const expiresAt = new Date(Date.parse(pre.checkedAt) + 24 * 3600_000).toISOString()
-  await emitStep(
+  const ready = await emitStep(
     issue,
     attempt.attempt,
     'preview.ready',
@@ -342,6 +352,10 @@ async function runAttempt(
       attachments: [{ name: `${caseId}-${attempt.attempt}.diff`, text: gate.diffText }],
     },
   )
+  if (ready.outcome === 'rejected' || ready.outcome === 'duplicate') {
+    retestHook.dispose()
+    return 'next'
+  }
 
   const outcome = await waitOnHook(retestHook, RETEST_CHUNKS, caseId, threadRef, runKey, (s) =>
     retestSettled(s, attempt.attempt),
@@ -352,6 +366,11 @@ async function runAttempt(
     return 'stop'
   }
   return outcome
+}
+
+async function stillCurrent(caseId: string, attempt: string): Promise<boolean> {
+  const s = await snapshotStep(caseId)
+  return !s.escalated && !s.decision && s.current?.attempt === attempt
 }
 
 /** Where the case stands for this attempt after a retest, or null to keep waiting. */
@@ -411,10 +430,9 @@ async function waitOnHook<R>(
   for (let i = 0; i < chunks; i++) {
     const woke = await Promise.race([pending, sleep(CHUNK).then(() => 'tick' as const)])
     if (woke === 'event') pending = hook.then(() => 'event' as const)
-    else {
-      const claim = await renewStep(threadRef, runKey)
-      if (!claim.held) return 'stop'
-    }
+    // Renew on every wake, so the next chunk always starts with a fresh 300 s lease.
+    const claim = await renewStep(threadRef, runKey)
+    if (!claim.held) return 'stop'
     const r = settled(await snapshotStep(caseId))
     if (r !== null) return r
   }
