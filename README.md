@@ -45,5 +45,9 @@ Environment variables: copy `.env.example` to `.env.local`. Nothing is required 
 | `lib/contract/` | Types and validation for the 10 shared messages |
 | `lib/case/`     | Case store: event reducer and selectors         |
 | `lib/feed/`     | Event feed adapter (fixture and live)           |
+| `lib/store/`    | Luma Botanics sample store (baseline B1)        |
 | `fixtures/`     | Synthetic LUMA-01 messages and edge cases       |
 | `docs/`         | PRDs and phase cards                            |
+
+The sample store is at `/sample-store`, with its agent API under `/api/sample-store`. Teammates: see
+[docs/sample-store-B1.md](docs/sample-store-B1.md) before testing or repairing it.
