@@ -152,12 +152,24 @@ describe('handleSignedEvent', () => {
     expect((await store.list('LUMA-01')).map((e) => e.event_id)).toEqual(['sample-event-03'])
   })
 
-  it('a second delivery of the same event_id is a duplicate and starts nothing', async () => {
-    const { deps, startRepair } = makeDeps()
+  it('a second delivery of the same event_id is a duplicate, stored once, and re-asks start (idempotent by token)', async () => {
+    const { deps, startRepair, store } = makeDeps()
     await handleSignedEvent(deps, JSON.stringify(issue), 'good')
     const again = await handleSignedEvent(deps, JSON.stringify(issue), 'good')
     expect(again.body.outcome).toBe('duplicate')
-    expect(startRepair).toHaveBeenCalledTimes(1)
+    expect(startRepair).toHaveBeenCalledTimes(2)
+    expect(startRepair.mock.calls[1][1]).toBe(startRepair.mock.calls[0][1])
+    expect(await store.list('LUMA-01')).toHaveLength(1)
+  })
+
+  it('the same event_id with a different payload is a 409 conflict and is not stored', async () => {
+    const { deps, store } = makeDeps()
+    await handleSignedEvent(deps, JSON.stringify(issue), 'good')
+    const tampered = { ...issue, data: { ...issue.data, allowed_scope: 'anything' } }
+    const r = await handleSignedEvent(deps, JSON.stringify(tampered), 'good')
+    expect(r.status).toBe(409)
+    expect(r.body.reason).toBe('event_id_conflict')
+    expect((await store.list('LUMA-01'))[0].data).toMatchObject({ allowed_scope: issue.data.allowed_scope })
   })
 
   it('a wrong-owner kind is invalid (owner 1 writing issue.opened)', async () => {

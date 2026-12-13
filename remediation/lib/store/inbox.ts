@@ -6,7 +6,7 @@
  * verify (HTTP only) → parse → dedupe → reduce → append → act on the kind.
  */
 import type { EventOf, ParityEvent, ParseResult } from '@/lib/domain/contract'
-import type { Effect } from '@/lib/domain/reducer'
+import { canonical, type Effect } from '@/lib/domain/reducer'
 import type { CaseState } from '@/lib/domain/state'
 import { normalizeInbound, SECRET_HEADER, verifySharedSecret } from '@/lib/integrations/person2'
 
@@ -131,15 +131,27 @@ export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult
     return { status: 200, body: { outcome: 'ignored', event_id: event.event_id, reason: 'own_event' } }
   }
 
-  if (await deps.store.has(event.case_id, event.event_id)) {
-    return { status: 200, body: { outcome: 'duplicate', event_id: event.event_id } }
+  const stored = await deps.store.list(event.case_id)
+  const prior = stored.find((e) => e.event_id === event.event_id)
+  if (prior) {
+    if (canonical(prior) !== canonical(event)) {
+      return { status: 409, body: { outcome: 'rejected', event_id: event.event_id, reason: 'event_id_conflict' } }
+    }
+    // A redelivery. The first delivery may have been stored and then failed to start or wake
+    // the workflow, so act again: start() and resume are idempotent by hook token.
+    const body: InboxResult['body'] = { outcome: 'duplicate', event_id: event.event_id }
+    await act(deps, event, body)
+    return { status: 200, body }
   }
 
-  const state = rebuild(deps, event.case_id, await deps.store.list(event.case_id))
+  const state = rebuild(deps, event.case_id, stored)
   const result = deps.reduce(state, event, deps.now ? { now: deps.now() } : undefined)
 
   if (result.outcome === 'duplicate') {
-    return { status: 200, body: { outcome: 'duplicate', event_id: event.event_id, reason: result.reason } }
+    // e.g. issue.opened redelivered under a new event_id: the existing attempt stands.
+    const body: InboxResult['body'] = { outcome: 'duplicate', event_id: event.event_id, reason: result.reason }
+    await act(deps, event, body)
+    return { status: 200, body }
   }
   // A rejection the reducer still records (e.g. a decision that fails validation) is part of
   // the case's record and has effects (decision.validated with outcome rejected).
@@ -159,6 +171,12 @@ export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult
       ? { outcome: 'rejected', event_id: event.event_id, reason: result.reason }
       : { outcome: 'applied', event_id: event.event_id }
   if (problems.length > 0) body.detail = `effects_failed:${problems.length}`
+  await act(deps, event, body)
+  return { status: 200, body }
+}
+
+/** Starts or wakes the workflow for the event's kind. Safe to repeat. */
+async function act(deps: InboxDeps, event: ParityEvent, body: InboxResult['body']): Promise<void> {
   switch (event.kind) {
     case 'issue.opened': {
       const run = await deps.startRepair(event, caseToken(event.case_id, event.data.fingerprint))
@@ -179,5 +197,4 @@ export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult
       break
     }
   }
-  return { status: 200, body }
 }
