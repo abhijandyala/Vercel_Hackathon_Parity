@@ -1,35 +1,32 @@
-import { headers } from 'next/headers'
 import sampleFixture from '@/fixtures/luma-01.json'
+import { eventStore } from '@/lib/store/events'
+import { redact } from '@/lib/store/redact'
 import { normalizeEvents, type TraceEvent } from './trace'
 
 export type Loaded =
-  | { source: 'api'; events: TraceEvent[] }
+  | { source: 'store'; events: TraceEvent[] }
   | { source: 'sample'; events: TraceEvent[]; from: string }
   | { source: 'unavailable'; events: TraceEvent[]; reason: string }
 
-/** Reads the case's recorded events from this app's own events API, never cached. */
-async function loadFromApi(caseId: string): Promise<Loaded> {
-  const h = await headers()
-  const host = h.get('x-forwarded-host') ?? h.get('host')
-  if (!host) return { source: 'unavailable', events: [], reason: 'Request host unknown' }
-  const local = host.startsWith('localhost') || host.startsWith('127.0.0.1')
-  const proto = h.get('x-forwarded-proto') ?? (local ? 'http' : 'https')
-  const url = `${proto}://${host}/api/cases/${encodeURIComponent(caseId)}/events`
+/**
+ * Reads the case's recorded events straight from the event store, redacted exactly as
+ * GET /api/cases/[caseId]/events serves them. No HTTP hop: no Deployment Protection 401,
+ * and no request built from the incoming Host header.
+ */
+async function loadFromStore(caseId: string): Promise<Loaded> {
   try {
-    const res = await fetch(url, { cache: 'no-store', headers: { accept: 'application/json' } })
-    if (!res.ok) return { source: 'unavailable', events: [], reason: `Events API answered HTTP ${res.status}` }
-    const body: unknown = await res.json()
-    return { source: 'api', events: normalizeEvents(body, caseId) }
+    const events = redact(await eventStore().list(caseId))
+    return { source: 'store', events: normalizeEvents(events, caseId) }
   } catch {
-    return { source: 'unavailable', events: [], reason: 'Events API unreachable' }
+    return { source: 'unavailable', events: [], reason: 'The event store could not be read' }
   }
 }
 
 /** Sample mode: Person 1's synthetic fixture (remediation/fixtures/luma-01.json), bundled at build time. */
-async function loadSample(caseId: string): Promise<Loaded> {
+function loadSample(caseId: string): Loaded {
   return { source: 'sample', events: normalizeEvents(sampleFixture.events, caseId), from: 'fixtures/luma-01.json' }
 }
 
-export function loadCase(caseId: string, sample: boolean): Promise<Loaded> {
-  return sample ? loadSample(caseId) : loadFromApi(caseId)
+export async function loadCase(caseId: string, sample: boolean): Promise<Loaded> {
+  return sample ? loadSample(caseId) : loadFromStore(caseId)
 }
