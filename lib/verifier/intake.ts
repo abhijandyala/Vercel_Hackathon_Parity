@@ -167,8 +167,10 @@ export async function intake(board: TaskBoard, attempts: EvaluateResult[], ctx: 
     action,
     finding,
     thread_ref: threadId,
+    // Sent for a new task and for a known one: a new case that reproduces a known fingerprint must reach the
+    // repair owner with the existing thread_ref. The service sends it once per case.
     event:
-      action === 'created'
+      action === 'created' || action === 'updated'
         ? {
             version: '1.0',
             event_id: `${ctx.case_id}:${ctx.run_id}:issue.opened`,

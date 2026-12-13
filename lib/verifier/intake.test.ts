@@ -82,6 +82,7 @@ describe('intake', () => {
     await intake(board, [run(B1.observed), run(B1.observed)], ctx);
     const again = await intake(board, [run(B1.observed), run(B1.observed)], { ...ctx, run_id: 'R1b' });
     expect(again.action).toBe('updated');
+    expect(again.event).toMatchObject({ kind: 'issue.opened', run_id: 'R1b', data: { thread_ref: board.tasks[0].id, fingerprint: 'luma|offer|LUMA-100|holiday|US|new|agent_quote' } });
     expect(board.tasks).toHaveLength(1);
     expect(board.replies.filter((r) => r.threadId === board.tasks[0].id)).toHaveLength(1);
   });

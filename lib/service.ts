@@ -127,7 +127,8 @@ export function createVerifierService(deps: VerifierDeps) {
       now: deps.now,
     });
     if (opened.action === 'delivery_failed') out.errors.push(`board: ${opened.error}`);
-    if (opened.event) await emit(opened.event, out);
+    const caseAlreadyOpened = deps.ledger.events(env.case_id).some((e) => e.kind === 'issue.opened');
+    if (opened.event && !caseAlreadyOpened) await emit(opened.event, out);
   }
 
   async function onPreviewReady(env: Envelope<'preview.ready', PreviewReadyData>, out: HandleOutcome) {

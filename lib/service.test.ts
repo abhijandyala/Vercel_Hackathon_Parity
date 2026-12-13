@@ -125,6 +125,29 @@ describe('verifier service', () => {
     expect((published[0].data as any).execution).toMatchObject({ started_at: '2026-12-13T20:01:00Z', finished_at: '2026-12-13T20:01:00Z', attempts: 2 });
   });
 
+  it('sends issue.opened with the existing thread when a new case reproduces a known bug', async () => {
+    const { svc, published, board } = setup();
+    await svc.handle(ev(1));
+    const second = ev(1);
+    Object.assign(second, { event_id: 'case2-req', case_id: 'LUMA-02', run_id: 'R7' });
+    await svc.handle(second);
+    const issues = published.filter((e) => e.kind === 'issue.opened');
+    expect(board.tasks).toHaveLength(1);
+    expect(issues.map((e) => [e.case_id, (e.data as any).thread_ref])).toEqual([
+      ['LUMA-01', board.tasks[0].id],
+      ['LUMA-02', board.tasks[0].id],
+    ]);
+  });
+
+  it('does not resend issue.opened when the same case runs again', async () => {
+    const { svc, published } = setup();
+    await svc.handle(ev(1));
+    const rerun = ev(1);
+    Object.assign(rerun, { event_id: 'rerun-req', run_id: 'R1-again' });
+    await svc.handle(rerun);
+    expect(published.filter((e) => e.kind === 'issue.opened')).toHaveLength(1);
+  });
+
   it('marks inconsistent attempts as review and opens no task', async () => {
     const { svc, published, board } = setup(fixtureRunner(['B1', 'P1']));
     await svc.handle(ev(1));
