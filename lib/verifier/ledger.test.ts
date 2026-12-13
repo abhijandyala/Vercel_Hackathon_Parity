@@ -87,6 +87,38 @@ describe('ledger', () => {
     expect(r.reason).toMatch(/active claim/);
   });
 
+  it('lets a new attempt claim after the earlier one was rejected before any preview', () => {
+    const l = new Ledger();
+    replay(l, [1, 2, 3, 4]);
+    const rejected = { ...ev(4), event_id: 'rej-a1', kind: 'repair.rejected', at: '2026-12-13T20:03:30Z', data: { thread_ref: 'sample:board:01', attempt: 'A1', reason: 'scope_gate' } } as Envelope;
+    expect(l.accept(rejected).result).toBe('accepted');
+    expect(l.accept(ev(7)).result).toBe('accepted'); // A2 claims
+  });
+
+  it('lets a new attempt claim after the earlier one was released', () => {
+    const l = new Ledger();
+    replay(l, [1, 2, 3, 4]);
+    l.accept({ ...ev(4), event_id: 'rel-a1', kind: 'repair.released', data: { thread_ref: 'sample:board:01', attempt: 'A1' } } as Envelope);
+    expect(l.accept(ev(7)).result).toBe('accepted');
+  });
+
+  it('quarantines a rejection whose claim has not arrived, and refuses one from the wrong owner', () => {
+    const l = new Ledger();
+    replay(l, [1, 2, 3]);
+    const rejected = { ...ev(4), event_id: 'rej-early', kind: 'repair.rejected', data: { thread_ref: 'sample:board:01', attempt: 'A1' } } as Envelope;
+    expect(l.accept(rejected).result).toBe('quarantined');
+    expect(l.accept({ ...rejected, event_id: 'rej-p2', owner: 2 }).result).toBe('rejected');
+  });
+
+  it('a rejection on another thread does not free this one', () => {
+    const l = new Ledger();
+    replay(l, [1, 2, 3, 4]);
+    l.accept({ ...ev(3), event_id: 'issue-2', run_id: 'R1', data: { ...(ev(3).data as object), thread_ref: 'other-thread' } } as Envelope);
+    l.accept({ ...ev(4), event_id: 'claim-other', data: { thread_ref: 'other-thread', attempt: 'A1', operator: 'x', source_revision: 'B1' } } as Envelope);
+    l.accept({ ...ev(4), event_id: 'rej-other', kind: 'repair.rejected', data: { thread_ref: 'other-thread', attempt: 'A1' } } as Envelope);
+    expect(l.accept(ev(7)).result).toBe('rejected'); // A1 on sample:board:01 is still active
+  });
+
   it('rejects a decision for P0 and blocks one for P1 without P1 evidence', () => {
     const l = new Ledger();
     replay(l, [1, 2, 3, 4, 5, 6, 7, 8]);

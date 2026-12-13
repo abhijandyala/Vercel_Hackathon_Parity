@@ -10,7 +10,9 @@ export type Kind =
   | 'repair.claimed'
   | 'preview.ready'
   | 'retest.checked'
-  | 'decision.recorded';
+  | 'decision.recorded'
+  | 'repair.rejected'
+  | 'repair.released';
 
 export interface Envelope<K extends Kind = Kind, D = unknown> {
   version: string; // "1.0"

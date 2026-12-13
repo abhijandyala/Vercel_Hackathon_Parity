@@ -25,6 +25,9 @@ const WRITER: Record<Kind, Owner> = {
   'preview.ready': 3,
   'retest.checked': 2,
   'decision.recorded': 1,
+  // Person 3 closes a claim that will never get a preview (scope gate rejected it, or it was released).
+  'repair.rejected': 3,
+  'repair.released': 3,
 };
 const SUPPORTED_MAJOR = '1';
 
@@ -106,13 +109,18 @@ export class Ledger {
         const active = find(
           'repair.claimed',
           (x) => x.thread_ref === d.thread_ref && x.source_revision === d.source_revision && x.attempt !== d.attempt,
-        ).filter((c) => !find('retest.checked', (x) => x.attempt === (c.data as D).attempt).length);
+        )
+          .filter((c) => !find('retest.checked', (x) => x.attempt === (c.data as D).attempt).length)
+          .filter((c) => !evs.some((e) => (e.kind === 'repair.rejected' || e.kind === 'repair.released') && (e.data as D).thread_ref === d.thread_ref && (e.data as D).attempt === (c.data as D).attempt));
         if (!active.length) return OK;
         const attempt = (active[0].data as D).attempt;
         // A preview handed off and awaiting its verdict: the verdict may simply not have arrived yet.
         if (find('preview.ready', (x) => x.attempt === attempt).length) return MISSING;
         return reject(`active claim ${attempt} already holds this thread and revision`);
       }
+      case 'repair.rejected':
+      case 'repair.released':
+        return find('repair.claimed', (x) => x.thread_ref === d.thread_ref && x.attempt === d.attempt).length ? OK : MISSING;
       case 'preview.ready':
         return find('repair.claimed', (x) => x.thread_ref === d.thread_ref && x.attempt === d.attempt).length ? OK : MISSING;
       case 'retest.checked':
