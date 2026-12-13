@@ -2,9 +2,11 @@
  * Vercel REST calls for the store project (`STORE_PROJECT_ID`) in team `VERCEL_TEAM_ID`, with
  * `VERCEL_API_TOKEN` as a Bearer token. Endpoints checked against the Vercel OpenAPI (Context7,
  * 2026-12-13): POST /v10/projects/{idOrName}/env?upsert=true, GET /v7/deployments,
- * GET /v13/deployments/{idOrUrl}.
+ * GET /v13/deployments/{idOrUrl}. POST /v13/deployments (git source `{type:'github', repoId, ref, sha}`,
+ * `meta`, `project`, query `forceNew=1`) and the list filter `meta-<key>=<value>` checked against the
+ * installed @vercel/sdk 1.28 types (CreateDeploymentRequestBody / GitSource2, deploymentsGetDeployments).
  */
-import { failFromResponse, requireEnv } from './env'
+import { failFromResponse, optionalEnv, requireEnv } from './env'
 
 const API = 'https://api.vercel.com'
 
@@ -55,7 +57,15 @@ export async function setBranchEnv(branch: string, key: string, value: string): 
   return { id: created?.id }
 }
 
-type RawListed = { uid: string; url: string | null; readyState: ReadyState; readySubstate?: string; target?: string | null; created: number }
+type RawListed = {
+  uid: string
+  url: string | null
+  readyState: ReadyState
+  readySubstate?: string
+  target?: string | null
+  created: number
+  meta?: Record<string, string>
+}
 
 function toDeployment(d: { uid?: string; id?: string; url: string; readyState: ReadyState; target?: string | null }): Deployment {
   return { id: (d.uid ?? d.id)!, url: httpsUrl(d.url), readyState: d.readyState, target: d.target ?? null }
@@ -137,4 +147,62 @@ export async function productionDeployment(): Promise<Deployment | null> {
 
 export async function productionDeploymentId(): Promise<string | null> {
   return (await productionDeployment())?.id ?? null
+}
+
+/** GitHub repository id of the store fork (cibarbia05/parity-luma-repairs). */
+export const DEFAULT_STORE_REPO_ID = 1495503311
+/** Project name for the deployment URL; `project` (STORE_PROJECT_ID) decides where it lands. */
+export const STORE_PROJECT_NAME = 'parity-luma-repairs'
+
+export function storeRepoId(): string | number {
+  return optionalEnv('STORE_REPO_ID') ?? DEFAULT_STORE_REPO_ID
+}
+
+/** Labels Parity puts on the preview it builds for an attempt. */
+export type ParityDeploymentMeta = { parityAttempt: string; parityRevision: string }
+
+/** The newest store deployment of `sha` that Parity built for this attempt and revision, or null. */
+export async function findParityDeployment(sha: string, meta: ParityDeploymentMeta): Promise<Deployment | null> {
+  const res = (await api('/v7/deployments', {}, {
+    projectId: requireEnv('STORE_PROJECT_ID'),
+    sha,
+    limit: '20',
+    'meta-parityAttempt': meta.parityAttempt,
+  })) as { deployments: RawListed[] }
+  const found = res.deployments
+    .filter(
+      (d) =>
+        d.url !== null &&
+        d.meta?.parityAttempt === meta.parityAttempt &&
+        d.meta?.parityRevision === meta.parityRevision,
+    )
+    .sort((a, b) => b.created - a.created)[0]
+  return found ? toDeployment({ ...found, url: found.url! }) : null
+}
+
+/**
+ * A fresh preview of `sha` on `branch`, built after the branch-scoped revision env was set, so it
+ * reports the attempt's revision (the push's own auto-build may carry the default). Idempotent:
+ * a retry reuses the deployment it already created for this sha and attempt.
+ */
+export async function createDeploymentForSha(
+  branch: string,
+  sha: string,
+  meta: ParityDeploymentMeta,
+): Promise<{ deployment: Deployment; created: boolean }> {
+  const existing = await findParityDeployment(sha, meta)
+  if (existing) return { deployment: existing, created: false }
+  const body = {
+    name: STORE_PROJECT_NAME,
+    project: requireEnv('STORE_PROJECT_ID'),
+    gitSource: { type: 'github', repoId: storeRepoId(), ref: branch, sha },
+    meta: { parityAttempt: meta.parityAttempt, parityRevision: meta.parityRevision },
+  }
+  const d = (await api('/v13/deployments', { method: 'POST', body: JSON.stringify(body) }, { forceNew: '1' })) as {
+    id: string
+    url: string
+    readyState: ReadyState
+    target?: string | null
+  }
+  return { deployment: toDeployment(d), created: true }
 }

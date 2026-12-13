@@ -17,7 +17,9 @@ import type { EventOf, ParityEvent } from '@/lib/domain/contract'
 import { decisionToken, retestToken } from '@/lib/store/inbox'
 import {
   claimStep,
-  deploymentStep,
+  closeOutStep,
+  buildPreviewStep,
+  deploymentStatusStep,
   emitStep,
   escalateStep,
   gateStep,
@@ -70,12 +72,22 @@ export async function repairCase(issue: EventOf<'issue.opened'>): Promise<Repair
     return { status: 'escalated', attempt, detail: reason_code }
   }
 
+  let result: RepairResult
   try {
-    return await run()
+    result = await run()
   } catch (error) {
     // A step that ran out of retries: record it on the case instead of failing silently.
-    return escalate(currentAttempt, 'pipeline_error', `The repair pipeline failed: ${(error as Error).message}`)
+    result = await escalate(currentAttempt, 'pipeline_error', `The repair pipeline failed: ${(error as Error).message}`)
   }
+  // Approved/rejected runs settled the task in finish(); anything else hands it back.
+  if (result.status === 'escalated' || result.status === 'stopped') {
+    try {
+      await closeOutStep(caseId, threadRef, runKey)
+    } catch {
+      // The Board refused (e.g. someone else holds the task): the lease lapses on its own.
+    }
+  }
+  return result
 
   async function run(): Promise<RepairResult> {
     // 1. Claim the task. If someone else holds it, wait; never compete.
@@ -189,8 +201,9 @@ async function runAttempt(
     return 'next' as const
   }
 
-  // Branch-scoped preview env names the revision the preview must report.
-  await setRevisionEnvStep(branch, revision)
+  // The seeded branch already exists: label it now. A Factory branch doesn't exist until the
+  // Droid pushes, so its env is set once the PR is found (buildPreviewStep).
+  if (seeded) await setRevisionEnvStep(branch, revision)
 
   const claimed = await emitStep(issue, attempt.attempt, 'repair.claimed', {
     thread_ref: threadRef,
@@ -248,22 +261,25 @@ async function runAttempt(
     })
   }
 
-  // Wait for the commit's immutable deployment.
-  let deployment = null as Awaited<ReturnType<typeof deploymentStep>>['deployment']
-  for (let i = 0; i < DEPLOY_POLLS; i++) {
-    const r = await deploymentStep(pr.headSha, threadRef, runKey)
-    if (!r.claim.held) return 'stop'
-    deployment = r.deployment
-    if (deployment && deployment.readyState === 'READY') break
-    if (deployment && ['ERROR', 'CANCELED', 'DELETED', 'BLOCKED'].includes(deployment.readyState)) {
+  // Label the branch and build the attempt's own preview of the PR head, then wait for it.
+  const built = await buildPreviewStep(branch, pr.headSha, attempt.attempt, revision)
+  let deployment: { id: string; url: string; readyState: string } = built
+  for (let i = 0; deployment.readyState !== 'READY' && i < DEPLOY_POLLS; i++) {
+    if (['ERROR', 'CANCELED', 'DELETED', 'BLOCKED'].includes(deployment.readyState)) {
       return reject('deployment_failed', `Deployment ${deployment.id} ended ${deployment.readyState}`, {
         pr_url: pr.htmlUrl,
       })
     }
     await sleep('20s')
+    const r = await deploymentStatusStep(built.id, threadRef, runKey)
+    if (!r.claim.held) return 'stop'
+    deployment = r.deployment!
   }
-  if (!deployment || deployment.readyState !== 'READY') {
-    return reject('deployment_timeout', `No READY deployment for ${pr.headSha} within 10 minutes`, {
+  if (['ERROR', 'CANCELED', 'DELETED', 'BLOCKED'].includes(deployment.readyState)) {
+    return reject('deployment_failed', `Deployment ${deployment.id} ended ${deployment.readyState}`, { pr_url: pr.htmlUrl })
+  }
+  if (deployment.readyState !== 'READY') {
+    return reject('deployment_timeout', `Deployment ${built.id} for ${pr.headSha} not READY within 10 minutes`, {
       pr_url: pr.htmlUrl,
     })
   }
