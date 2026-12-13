@@ -55,7 +55,7 @@ describe('reduce: the sample case in order', () => {
     const laterFail = variant(n.retestP1, { event_id: 'f', run_id: 'R4', at: '2026-12-13T20:10:00Z' }, { status: 'fail' })
     const claimA3 = variant(n.claimA2, { event_id: 'c3', at: '2026-12-13T20:11:00Z' }, { attempt: 'A3' })
     const previewP2 = variant(n.previewP1, { event_id: 'p2', at: '2026-12-13T20:12:00Z' }, { attempt: 'A3', preview_revision: 'P2' })
-    const failP2 = variant(n.retestP0, { event_id: 'r3', at: '2026-12-13T20:13:00Z' }, { attempt: 'A3', preview_revision: 'P2' })
+    const failP2 = variant(n.retestP0, { event_id: 'r3', at: '2026-12-13T20:13:00Z' }, { attempt: 'A3', preview_revision: 'P2', target_revision: 'P2' })
     const runs = [
       results,
       replay(fresh(), [...sampleEvents().slice(0, 9), variant(n.decision, { event_id: 'd0' }, { attempt: 'A1', preview_revision: 'P0' })]).results,
@@ -325,6 +325,69 @@ describe('preview lifecycle', () => {
     const { state, results } = replay(fresh(), [n.issue, n.claimA1, rej])
     expect(results[2].effects).toEqual([{ type: 'start_attempt', attempt: 'A2', reason: 'scope_rejected', parentAttempt: 'A1' }])
     expect(state.current_attempt).toBe('A2')
+  })
+})
+
+describe('retest binds to the tested revision', () => {
+  const n = named()
+  const prefix = [n.issue, n.claimA1, n.previewP0, n.retestP0, n.claimA2, n.previewP1]
+
+  it('a pass that tested another target revision is rejected and requests no review', () => {
+    const { state } = replay(fresh(), prefix)
+    const r = reduce(state, variant(n.retestP1, { event_id: 'tested-b1' }, { target_revision: 'B1' }))
+    expect(r).toMatchObject({ outcome: 'rejected', reason: 'tested_revision_mismatch', effects: [] })
+    expect(r.state.review).toBeUndefined()
+  })
+
+  it('a pass whose preview reported another revision is rejected', () => {
+    const { state } = replay(fresh(), prefix)
+    expect(reduce(state, variant(n.retestP1, { event_id: 'obs-p0' }, { observed_revision: 'P0' })).reason).toBe('tested_revision_mismatch')
+    expect(reduce(state, variant(n.retestP1, { event_id: 'obs-p1' }, { observed_revision: 'P1' })).outcome).toBe('applied')
+  })
+
+  it('a blocked verdict for a wrong-revision preview is kept (case shows blocked)', () => {
+    const { state } = replay(fresh(), prefix)
+    const r = reduce(state, variant(n.retestP1, { event_id: 'blocked-rev' }, { status: 'blocked', observed_revision: 'B1', blocked_reason: 'revision_mismatch' }))
+    expect(r.outcome).toBe('applied')
+    expect(caseStatus(r.state)).toBe('blocked')
+  })
+})
+
+describe('a decision is judged once (stored verdict survives rebuild)', () => {
+  const n = named()
+  const expiring = variant(n.previewP1, {}, { expires_at: '2026-12-14T20:07:00Z' })
+  const seq = [n.runRequested, n.runChecked, n.issue, n.claimA1, n.previewP0, n.retestP0, n.claimA2, expiring, n.retestP1]
+
+  it('rejected live as preview_expired (wall clock) stays rejected when rebuilt from the log', () => {
+    const live = reduce(replay(fresh(), seq).state, n.decision, { now: '2026-12-15T00:00:00Z' })
+    expect(live).toMatchObject({ outcome: 'rejected', reason: 'preview_expired' })
+    // Rebuild from the stored log (inputs + emitted events), without a wall clock.
+    const rebuilt = replay(fresh(), live.state.log).state
+    expect(rebuilt.decision).toBeUndefined()
+    expect(rebuilt.decisions.at(-1)).toMatchObject({ outcome: 'rejected', reason_code: 'preview_expired' })
+  })
+
+  it('the stored verdict is honored even when it is replayed before the decision', () => {
+    const live = reduce(replay(fresh(), seq).state, n.decision, { now: '2026-12-15T00:00:00Z' })
+    const validated = live.state.log.find((e) => e.kind === 'decision.validated')!
+    const rebuilt = replay(fresh(), [...seq, validated, n.decision]).state
+    expect(rebuilt.decision).toBeUndefined()
+    expect(rebuilt.decisions.at(-1)?.reason_code).toBe('preview_expired')
+  })
+
+  it('an accepted decision rebuilds as accepted', () => {
+    const live = reduce(replay(fresh(), seq).state, n.decision, { now: '2026-12-13T20:09:05Z' })
+    expect(live.outcome).toBe('applied')
+    const rebuilt = replay(fresh(), live.state.log)
+    expect(rebuilt.state.decision?.outcome).toBe('accepted')
+    expect(rebuilt.results.some((r) => r.reason === 'stored_verdict')).toBe(false)
+  })
+
+  it('another writer reusing a non-decision P3 id is still an event_id_conflict', () => {
+    const { state } = replay(fresh(), [...seq])
+    const review = state.log.find((e) => e.kind === 'review.requested')!
+    const forged = { ...review, data: { ...review.data, preview_revision: 'P0' } } as ParityEvent
+    expect(reduce(state, forged)).toMatchObject({ outcome: 'rejected', reason: 'event_id_conflict' })
   })
 })
 

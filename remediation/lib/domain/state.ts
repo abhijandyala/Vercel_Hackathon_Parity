@@ -90,6 +90,12 @@ export type CaseState = {
   decisions: DecisionRecord[]
   /** The accepted decision, if any. */
   decision?: DecisionRecord
+  /**
+   * Verdicts already issued (stored decision.validated events), keyed by the decision's
+   * event_id. A decision is judged once, at ingest with the wall clock; a rebuild from the
+   * log honors the stored verdict instead of re-judging expiry by the event's `at`.
+   */
+  decision_verdicts?: Record<string, { outcome: 'accepted' | 'rejected'; reason_code?: string }>
   escalated?: { event_id: string; reason_code: string }
 }
 
@@ -102,6 +108,7 @@ export function initialState(caseId: string): CaseState {
     historical: [],
     attempts: [],
     decisions: [],
+    decision_verdicts: {},
   }
 }
 

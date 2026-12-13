@@ -317,6 +317,13 @@ function onPreviewReady(s: CaseState, e: EventOf<'preview.ready'>): StepResult {
 function onRetestChecked(s: CaseState, e: EventOf<'retest.checked'>): StepResult {
   const a = findAttempt(s, e.data.attempt)!
   if (e.data.preview_revision !== a.preview!.preview_revision) return rejected('revision_mismatch')
+  // PRD p9 step 4: the verdict must be about the exact revision. A result that tested
+  // another revision (target or observed) can't count; only a `blocked` verdict, which is
+  // how Person 2 reports a preview answering with the wrong revision, is kept.
+  const testedOther =
+    e.data.target_revision !== e.data.preview_revision ||
+    (e.data.observed_revision !== undefined && e.data.observed_revision !== e.data.preview_revision)
+  if (testedOther && e.data.status !== 'blocked') return rejected('tested_revision_mismatch')
 
   const verdict = buildVerdict(e)
   if (!supersedes(verdict, a.verdict)) {
@@ -367,7 +374,9 @@ function onRetestChecked(s: CaseState, e: EventOf<'retest.checked'>): StepResult
 }
 
 function onDecisionRecorded(s: CaseState, e: EventOf<'decision.recorded'>, now: string): StepResult {
-  const v = validateDecision(s, e, now)
+  // A decision is judged once. If a verdict for it is already stored, honor it.
+  const stored = s.decision_verdicts?.[e.event_id]
+  const v = stored ?? validateDecision(s, e, now)
   const record: DecisionRecord = {
     event_id: e.event_id,
     at: e.at,
@@ -395,7 +404,7 @@ function onDecisionRecorded(s: CaseState, e: EventOf<'decision.recorded'>, now: 
     e.at,
     e.event_id,
   )
-  if (v.outcome === 'rejected') return rejected(v.reason_code, true, effects)
+  if (v.outcome === 'rejected') return rejected(v.reason_code ?? 'rejected', true, effects)
 
   // Accepted.
   if (e.data.decision === 'approve_for_release_review') {
@@ -407,6 +416,28 @@ function onDecisionRecorded(s: CaseState, e: EventOf<'decision.recorded'>, now: 
   if (e.data.decision === 'reject') s.decision = record
   effects.push({ type: 'retire_preview', previewRevision: e.data.preview_revision, reason: `decision_${e.data.decision}` })
   return applied(effects, e.data.decision)
+}
+
+/**
+ * Applies a stored decision.validated: its verdict is authoritative for that decision
+ * (it was judged at ingest, with the wall clock). If the decision was already re-judged
+ * differently during a rebuild, the record and the case's final decision are corrected.
+ */
+function reconcileDecision(s: CaseState, e: EventOf<'decision.validated'>): StepResult {
+  const did = e.data.decision_event_id
+  if (!did) return applied()
+  s.decision_verdicts = { ...(s.decision_verdicts ?? {}), [did]: { outcome: e.data.outcome, reason_code: e.data.reason_code } }
+  const rec = s.decisions.find((d) => d.event_id === did)
+  if (!rec || (rec.outcome === e.data.outcome && rec.reason_code === e.data.reason_code)) return applied()
+  rec.outcome = e.data.outcome
+  rec.reason_code = e.data.reason_code
+  if (rec.outcome === 'rejected') {
+    if (s.decision?.event_id === did) s.decision = undefined
+  } else {
+    if (rec.decision !== 'approve_for_release_review') s.review = undefined
+    if (rec.decision !== 'request_changes') s.decision = rec
+  }
+  return applied([], 'stored_verdict')
 }
 
 function onPreviewRetired(s: CaseState, e: EventOf<'preview.retired'>): StepResult {
@@ -468,7 +499,7 @@ function step(s: CaseState, e: ParityEvent, now: string | undefined): StepResult
       return applied()
     }
     case 'decision.validated':
-      return applied()
+      return reconcileDecision(s, e)
   }
 }
 
@@ -483,9 +514,17 @@ export function reduce(state: CaseState, event: ParityEvent, opts: ReduceOptions
   const key = canonical(event)
   const prior = state.seen[event.event_id]
   if (prior !== undefined) {
-    return prior === key
-      ? { state, effects: [], outcome: 'duplicate', reason: 'duplicate_event_id' }
-      : { state, effects: [], outcome: 'rejected', reason: 'event_id_conflict' }
+    if (prior === key) return { state, effects: [], outcome: 'duplicate', reason: 'duplicate_event_id' }
+    // Our own stored decision.validated differs from the one just re-derived during a
+    // rebuild (e.g. expiry judged by wall clock at ingest): the stored verdict wins.
+    if (event.kind === 'decision.validated' && event.owner === 3) {
+      const s: CaseState = structuredClone(state)
+      const r = reconcileDecision(s, event)
+      s.seen[event.event_id] = key
+      s.log = s.log.map((x) => (x.event_id === event.event_id ? event : x))
+      return { state: s, effects: [], outcome: 'applied', reason: r.reason ?? 'stored_verdict' }
+    }
+    return { state, effects: [], outcome: 'rejected', reason: 'event_id_conflict' }
   }
 
   const s: CaseState = structuredClone(state)
