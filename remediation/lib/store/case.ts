@@ -7,7 +7,8 @@
  * decision.validated, repair.escalated at the attempt cap). Its `emit` effects are
  * appended here; its `board_post` effects become Board replies.
  */
-import { parseEvent, type ParityEvent } from '@/lib/domain/contract'
+import { EMIT_VERSION, parseEvent, type ParityEvent } from '@/lib/domain/contract'
+import { nowUtc, p3EventId } from '@/lib/domain/ids'
 import { reduce, type Effect } from '@/lib/domain/reducer'
 import { initialState, type CaseState } from '@/lib/domain/state'
 import { replyEvent, type ReplyExtras, type TextAttachment } from '@/lib/integrations/board'
@@ -51,16 +52,40 @@ export async function publish(event: ParityEvent, extras: PublishExtras = {}): P
   await forwardToPerson2(event)
 }
 
-/** Applies the reducer's effects: append + publish emitted events. Errors are logged, not thrown. */
-export async function applyEffects(effects: Effect[]): Promise<string[]> {
+/**
+ * Applies the reducer's effects: `emit` → append + publish (Board reply + Person 2);
+ * `retire_preview` → record preview.retired for that revision. `board_post` is covered by
+ * publish(); `claim_task` and `start_attempt` are the workflow's (it re-reads state).
+ * Errors are collected and logged, not thrown: the triggering event is already stored.
+ */
+export async function applyEffects(effects: Effect[], state: CaseState): Promise<string[]> {
   const problems: string[] = []
   for (const effect of effects) {
-    if (effect.type !== 'emit') continue // board_post is covered by publish(); the workflow drives claims/attempts
     try {
-      await eventStore().append(effect.event)
-      await publish(effect.event)
+      if (effect.type === 'emit') {
+        await eventStore().append(effect.event)
+        await publish(effect.event)
+      } else if (effect.type === 'retire_preview') {
+        const attempt = state.attempts.find((a) => a.preview?.preview_revision === effect.previewRevision)
+        if (!attempt || !state.issue) continue
+        await recordOwn({
+          version: EMIT_VERSION,
+          event_id: p3EventId(state.case_id, attempt.attempt, 'preview.retired'),
+          case_id: state.case_id,
+          run_id: state.issue.run_id,
+          kind: 'preview.retired',
+          owner: 3,
+          at: nowUtc(),
+          data: {
+            thread_ref: state.issue.thread_ref,
+            attempt: attempt.attempt,
+            preview_revision: effect.previewRevision,
+            reason: effect.reason,
+          },
+        })
+      }
     } catch (error) {
-      problems.push(`${effect.event.event_id}: ${(error as Error).message}`)
+      problems.push(`${effect.type}: ${(error as Error).message}`)
     }
   }
   for (const p of problems) console.warn(`[parity] effect failed ${p}`)
@@ -93,6 +118,6 @@ export async function recordOwn(event: ParityEvent, extras: PublishExtras = {}):
   }
   await store.append(event)
   await publish(event, extras)
-  await applyEffects(result.effects)
+  await applyEffects(result.effects, result.state)
   return { outcome: result.outcome, reason: result.reason }
 }
