@@ -77,12 +77,15 @@ export function QuoteTable({
   expected,
   highlight,
   compareToExpected = false,
+  recordedPathsOnly = false,
 }: {
   caption: string
   observed: Json | undefined
   expected?: Json
   highlight?: { cohort: string; path: string }
   compareToExpected?: boolean
+  /** Hide path rows the writer never probed (preflight checks only the agent tool path). */
+  recordedPathsOnly?: boolean
 }) {
   const cohorts = Object.keys(observed ?? {})
   if (!observed || cohorts.length === 0) {
@@ -134,6 +137,7 @@ export function QuoteTable({
               ) : null}
               {(['browser', 'agent_tool'] as const).map((p) => {
                 const quote = obj(o?.[p])
+                if (recordedPathsOnly && !quote) return null
                 const marked = highlight
                   ? highlight.cohort === cohort && highlight.path === p
                   : compareToExpected && differs(quote, exp)

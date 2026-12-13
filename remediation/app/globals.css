@@ -740,3 +740,9 @@ main:focus {
     padding: 0.4rem 0.4rem;
   }
 }
+
+.site-nav a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
