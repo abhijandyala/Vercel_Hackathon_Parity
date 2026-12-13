@@ -1,5 +1,7 @@
 # Person 3 → Person 2: the handoffs between verification and repair
 
+> **Update:** after reading your actual code, most asks below are no longer needed. Read **[for-person-2-v2.md](for-person-2-v2.md)** first. It lists the one small code change and two config values I need. Everything else here is optional.
+
 From Person 3 (Factory repairs and integrations). Your PRD stands. This proposes defaults where the PRDs leave the handoff between us open. Items marked **★** need your answer. Reply in the team chat.
 
 ## 1. The short version
