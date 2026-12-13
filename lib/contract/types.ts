@@ -82,6 +82,8 @@ export interface RunCheckedData {
   checks?: Check[];
   /** Person 2 extension: what actually ran, and when (PRD p.7 "provider-specific execution"). */
   execution?: Execution;
+  /** Person 2 extension: catalog facts read from the store at the start of the window (and at the end, if they changed). */
+  catalog_snapshot?: Record<string, unknown>;
 }
 
 export interface IssueOpenedData {

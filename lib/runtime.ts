@@ -83,6 +83,11 @@ export function runtime(): Runtime {
     now: () => new Date().toISOString(),
     channel: env('PARITY_BOARD_CHANNEL', 'parity'),
     allowedPermissions: env('PARITY_PERMISSIONS', 'sample:test-only').split(','),
+    fetchCatalog: async (target) => {
+      const res = await fetch(new URL('/api/sample-store/catalog', resolveTarget(target)), { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
+      if (!res.ok) throw new Error(`catalog answered ${res.status}`);
+      return res.json();
+    },
   });
   g.__parity = { ledger, service };
   return g.__parity;

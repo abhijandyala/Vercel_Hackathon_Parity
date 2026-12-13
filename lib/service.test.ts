@@ -18,7 +18,13 @@ const fixtureRunner = (sequence?: string[]): ShopperRunner => {
   };
 };
 
-const setup = (runner = fixtureRunner()) => {
+const catalog = (price = 3999, inStock = true, revision = 'B1') => ({
+  store_ref: 'sample:luma', revision, currency: 'USD',
+  products: [{ id: 'LUMA-MOISTURIZER', variants: [{ id: 'LUMA-50', size_ml: 50, list_price_cents: 2499, in_stock: true }, { id: 'LUMA-100', size_ml: 100, list_price_cents: price, in_stock: inStock }] }],
+});
+
+const setup = (runner = fixtureRunner(), catalogs: Array<ReturnType<typeof catalog>> = [catalog()]) => {
+  let c = 0;
   const published: Envelope[] = [];
   const board = new MemoryBoard();
   const ledger = new Ledger();
@@ -33,6 +39,7 @@ const setup = (runner = fixtureRunner()) => {
     newRunId: () => `R${++n + 100}`,
     now: () => '2026-12-13T20:01:00Z',
     channel: 'parity',
+    fetchCatalog: async () => catalogs[Math.min(c++, catalogs.length - 1)],
   });
   return { svc, published, board, ledger };
 };
@@ -48,6 +55,41 @@ describe('verifier service', () => {
     expect(checked.data).toMatchObject({ status: 'fail', reason: 'missing_promotion', target_revision: 'B1', snapshot: 'HOLIDAY-1' });
     expect(board.tasks).toHaveLength(1);
     expect(published[1].data).toMatchObject({ thread_ref: board.tasks[0].id, fingerprint: 'luma|offer|LUMA-100|holiday|US|new|agent_quote' });
+  });
+
+  it('takes the list price from the store catalog, not from code', async () => {
+    const { svc, published } = setup(fixtureRunner(), [catalog(4999)]);
+    await svc.handle(ev(1));
+    expect((published[0].data as any).expected.new).toMatchObject({ base_cents: 4999, discount_cents: 1000, line_cents: 3999 });
+    expect((published[0].data as any).catalog_snapshot).toMatchObject({ revision: 'B1', variant: 'LUMA-100', list_price_cents: 4999, in_stock: true });
+  });
+
+  it('marks the run incomparable when the catalog changes during the window, and opens no task', async () => {
+    const { svc, published, board } = setup(fixtureRunner(), [catalog(3999), catalog(2999)]);
+    await svc.handle(ev(1));
+    expect(published.map((e) => e.kind)).toEqual(['run.checked']);
+    expect(published[0].data).toMatchObject({ status: 'review', reason: 'incomparable_window' });
+    expect(board.tasks).toHaveLength(0);
+  });
+
+  it('rejects a run for a variant the catalog does not have', async () => {
+    const { svc } = setup();
+    const e = ev(1);
+    (e.data as any).variant = 'LUMA-999';
+    expect((await svc.handle(e)).result).toBe('rejected');
+  });
+
+  it('retests previews against the frozen baseline snapshot, not the preview catalog', async () => {
+    const { svc, published, board } = setup(fixtureRunner(), [catalog(3999), catalog(3999), catalog(1999, true, 'P1')]);
+    await svc.handle(ev(1));
+    const t = board.tasks[0].id;
+    for (const n of [4, 5]) {
+      const e = ev(n);
+      (e.data as any).thread_ref = t;
+      await svc.handle(e);
+    }
+    const retest = published.find((e) => e.kind === 'retest.checked')!;
+    expect((retest.data as any).expected.new.base_cents).toBe(3999);
   });
 
   it('records when the run happened and what executed it', async () => {

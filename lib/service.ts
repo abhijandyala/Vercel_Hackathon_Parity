@@ -4,7 +4,7 @@ import { evaluate, toRunChecked, type EvaluateResult } from './verifier/evaluate
 import { intake } from './verifier/intake';
 import type { AcceptResult, Ledger } from './verifier/ledger';
 import { retest, type ShopperRunner } from './verifier/retest';
-import { resolveScenario } from './verifier/scenarios';
+import { loadScenario, sameSnapshot, snapshotFrom, type CatalogSnapshot, type Scenario } from './verifier/scenarios';
 
 // Person 2's service: reacts to run.requested and preview.ready, writes run.checked, issue.opened and retest.checked.
 
@@ -19,6 +19,8 @@ export interface VerifierDeps {
   channel: string;
   /** Permission refs this deployment may act on. Authorization happens before any reference is resolved. */
   allowedPermissions?: string[];
+  /** Reads the store's catalog feed for a target ref (e.g. "sample:luma:B1"). */
+  fetchCatalog: (target: string) => Promise<unknown>;
 }
 
 export interface HandleOutcome {
@@ -34,6 +36,8 @@ const sameOutcome = (a: EvaluateResult, b: EvaluateResult) =>
 
 export function createVerifierService(deps: VerifierDeps) {
   const allowed = deps.allowedPermissions ?? ['sample:test-only'];
+  /** Scenario frozen at run.requested, per case. Every retest uses it unchanged. */
+  const frozen = new Map<string, { scenario: Scenario; snapshot: CatalogSnapshot }>();
 
   const emit = async (e: Envelope, out: HandleOutcome) => {
     const r = deps.ledger.accept(e);
@@ -48,7 +52,7 @@ export function createVerifierService(deps: VerifierDeps) {
 
   async function onRunRequested(env: Envelope<'run.requested', RunRequestedData>, out: HandleOutcome) {
     const d = env.data;
-    const scenario = resolveScenario(d)!;
+    const { scenario, snapshot } = frozen.get(env.case_id)!;
     // Two fresh sessions: one to observe, one to reproduce (PRD p.7 / p.9).
     const started_at = deps.now();
     let execution: RunCheckedData['execution'];
@@ -66,12 +70,21 @@ export function createVerifierService(deps: VerifierDeps) {
     const attempts = [await evalOnce(), await evalOnce()];
     const stable = sameOutcome(attempts[0], attempts[1]);
 
+    // Close the comparison window: the catalog must not have changed while the shoppers ran (PRD p.6).
+    let after: CatalogSnapshot | null = null;
+    try {
+      after = snapshotFrom((await deps.fetchCatalog(`${d.store_ref}:${d.target_revision}`)) as any, d.variant);
+    } catch {}
+    const comparable = sameSnapshot(snapshot, after);
+
     const data: RunCheckedData = toRunChecked(attempts[0], { snapshot: d.snapshot, target_revision: d.target_revision });
     data.execution = { ...execution, started_at, finished_at: deps.now(), attempts: attempts.length };
-    if (!stable) Object.assign(data, { status: 'review', reason: 'unstable_results' });
+    data.catalog_snapshot = { ...snapshot, ...(comparable ? {} : { at_end: after }) };
+    if (!comparable) Object.assign(data, { status: 'review', reason: 'incomparable_window' });
+    else if (!stable) Object.assign(data, { status: 'review', reason: 'unstable_results' });
     await emit({ version: '1.0', event_id: `${env.case_id}:${env.run_id}:run.checked`, case_id: env.case_id, run_id: env.run_id, kind: 'run.checked', owner: 2, at: deps.now(), data }, out);
 
-    if (!stable) return;
+    if (!stable || !comparable) return;
     const opened = await intake(deps.board, attempts, {
       case_id: env.case_id,
       run_id: env.run_id,
@@ -89,8 +102,9 @@ export function createVerifierService(deps: VerifierDeps) {
 
   async function onPreviewReady(env: Envelope<'preview.ready', PreviewReadyData>, out: HandleOutcome) {
     const req = deps.ledger.events(env.case_id).find((e) => e.kind === 'run.requested') as Envelope<'run.requested', RunRequestedData> | undefined;
-    if (!req) return out.errors.push('no run.requested for case');
-    const scenario = resolveScenario(req.data)!;
+    const base = frozen.get(env.case_id);
+    if (!req || !base) return out.errors.push('no frozen scenario for case');
+    const { scenario } = base;
     const r = await retest(
       { ...scenario, board: deps.board, runShoppers: deps.runShoppers, cohorts: req.data.cohort, scenario: req.data.scenario, newRunId: deps.newRunId, now: deps.now },
       env,
@@ -105,7 +119,20 @@ export function createVerifierService(deps: VerifierDeps) {
       if (env?.kind === 'run.requested') {
         const d = env.data as RunRequestedData;
         if (!allowed.includes(d?.permission_ref)) return { ...out, result: 'rejected', reason: 'permission_ref not authorized' };
-        if (!resolveScenario(d)) return { ...out, result: 'rejected', reason: 'unknown scenario or snapshot' };
+        let catalog: unknown;
+        try {
+          catalog = await deps.fetchCatalog(`${d.store_ref}:${d.target_revision}`);
+        } catch (e) {
+          return { ...out, result: 'rejected', reason: `catalog unavailable: ${e instanceof Error ? e.message : e}` };
+        }
+        const loaded = loadScenario(d, catalog as any);
+        if (!loaded) return { ...out, result: 'rejected', reason: 'unknown scenario, snapshot or variant' };
+        const accepted = deps.ledger.accept(env);
+        if (accepted.result !== 'accepted') return { ...out, result: accepted.result, reason: accepted.reason };
+        frozen.set(env.case_id, loaded);
+        await onRunRequested(env as Envelope<'run.requested', RunRequestedData>, out);
+        for (const e of accepted.released ?? []) if (e.kind === 'preview.ready') await onPreviewReady(e as Envelope<'preview.ready', PreviewReadyData>, out);
+        return out;
       }
       const accepted = deps.ledger.accept(env);
       if (accepted.result !== 'accepted') return { ...out, result: accepted.result, reason: accepted.reason };

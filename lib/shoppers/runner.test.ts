@@ -21,7 +21,7 @@ describe('shopper runner', () => {
     const run = createShopperRunner({
       ...base,
       paths: {
-        browser: async () => (++calls === 1 ? { quote: null, revision: 'B1', steps: [], blocked_at: 'open_product', error: 'net' } : { quote: q(3199), revision: 'B1', steps: [] }),
+        browser: async () => (++calls === 1 ? { quote: null, revision: 'B1', steps: [], blocked_at: 'open_store', error: 'net' } : { quote: q(3199), revision: 'B1', steps: [] }),
         agent: async () => ({ quote: q(3999), revision: 'B1', reported_line_cents: 3999, final_text: '', tool_calls: [], model_id: 'm' }),
       },
     });
@@ -68,7 +68,7 @@ describe('shopper runner', () => {
     const run = createShopperRunner({
       ...base,
       paths: {
-        browser: async () => ({ quote: null, revision: null, steps: [], blocked_at: 'open_product', error: 'down' }),
+        browser: async () => ({ quote: null, revision: null, steps: [], blocked_at: 'open_store', error: 'down' }),
         agent: async () => ({ quote: q(3999), revision: 'B1', reported_line_cents: 3999, final_text: '', tool_calls: [], model_id: 'm' }),
       },
     });
