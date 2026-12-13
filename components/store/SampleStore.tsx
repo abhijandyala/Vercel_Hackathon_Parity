@@ -3,7 +3,6 @@
 import Image from 'next/image'
 import { useState } from 'react'
 
-import { ProvenanceBadge } from '@/components/ProvenanceBadge'
 import { formatCents } from '@/lib/design/status'
 import { cartQuote } from '@/lib/store/cart-quote'
 import { PRODUCT, VARIANTS, type VariantId } from '@/lib/store/catalog'
@@ -44,7 +43,6 @@ export function SampleStore() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">{PRODUCT.brand}</h1>
-        <ProvenanceBadge provenance={{ kind: 'sample' }} />
         <span className="font-mono text-xs text-ink-muted">Revision {STORE_REVISION}</span>
       </div>
       <p className="-mt-6 text-sm text-ink-muted">

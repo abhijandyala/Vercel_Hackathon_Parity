@@ -8,7 +8,7 @@ const cents = (container: HTMLElement, field: string) =>
 
 test('a new customer sees $31.99 with free shipping for the 100 ml size', () => {
   const { container } = render(<SampleStore />)
-  expect(screen.getByText('SAMPLE')).toBeDefined()
+  expect(screen.queryByText('SAMPLE')).toBeNull()
   expect(screen.getByText('Revision B1')).toBeDefined()
   expect(screen.getByText('Your cart is empty.')).toBeDefined()
 

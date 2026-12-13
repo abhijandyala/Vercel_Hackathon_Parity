@@ -31,13 +31,19 @@ Defined in `app/globals.css` under `@theme`, so they work as Tailwind classes (`
 
 | Token                                                                                            | Use                                                                                               |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `canvas`, `surface`, `ink`, `ink-muted`, `line`                                                  | Page background, cards, main text, secondary text, borders                                        |
-| `accent`, `accent-soft`                                                                          | Primary buttons, links, focus ring, `LIVE` badge                                                  |
+| `canvas` #fbfbfb, `surface` #fff                                                                 | Page background (with a 12 px dot grid on landing bands) and cards                                |
+| `ink` #0f0f0f, `ink-soft` #444, `ink-muted` #747474, `ink-faint` #bbb                            | Headings, body, secondary text, disabled text                                                     |
+| `line` #ddd, `line-soft` #eee                                                                    | Borders and dividers                                                                              |
+| `brand` #0984e3, `brand-deep` #1678c9, `brand-light`, `brand-sky`                                | Blue glow, borders, decoration and pixel fields (never text on white)                             |
+| `accent` #0879cf, `accent-soft`                                                                  | Primary button fill, blue text, links, focus ring (4.5:1 with white)                              |
 | `highlight`, `highlight-soft` (yellow)                                                           | The discrepancy row only                                                                          |
 | `pass` (green), `fail` (red), `blocked` (orange), `review` (violet), `idle` (gray), plus `-soft` | Status text and pill backgrounds (`idle` covers Not reached, Historical, Unavailable and Pending) |
-| `font-sans`, `font-mono`                                                                         | Geist for UI; Geist Mono for money, revisions and references                                      |
+| `radius-card` 4px, `radius-panel` 20px; `shadow-card`, `shadow-panel`, `shadow-float`            | Cards, the blue hero and CTA panels, floating mockups                                             |
+| `font-sans`, `font-mono`                                                                         | Poppins (400/500/600) for UI; JetBrains Mono for money, revisions, references and labels          |
 
-**Type scale:** Tailwind defaults, limited to `text-xs` (badges), `text-sm` (evidence rows), `text-base` (body), `text-xl` (section titles), `text-3xl` (page title).
+**Type scale:** product screens keep Tailwind's `text-xs` to `text-3xl`. The landing page uses the reference scale in `docs/landing-spec.md`: display 64–80 px / 500 at -0.04em, hero 52 px / 600, body 16–18 px.
+
+**Buttons:** `.pill` (44 px) or `.pill-sm` (36 px), with `.pill-primary` (blue with inner glow) or `.pill-secondary` (white with a gray inner glow). Pixel fields use `components/landing/PixelField.tsx`.
 
 ## Worked example: a blocked retest on P1
 

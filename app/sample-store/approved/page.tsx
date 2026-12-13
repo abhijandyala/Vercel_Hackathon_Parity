@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 
-import { ProvenanceBadge } from '@/components/ProvenanceBadge'
 import { APPROVED_ATTRIBUTES, PRODUCT } from '@/lib/store/catalog'
 import { HOLIDAY_1 } from '@/lib/store/policy'
 
@@ -17,7 +16,6 @@ export default function ApprovedFactsPage() {
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
       <div className="flex items-center gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Approved facts</h1>
-        <ProvenanceBadge provenance={{ kind: 'sample' }} />
       </div>
       <p className="text-sm text-ink-muted">
         What the merchant has approved for {PRODUCT.name}, next to what shoppers can see. Used by
