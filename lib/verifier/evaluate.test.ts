@@ -123,6 +123,14 @@ describe('regression suite (PRD p.10)', () => {
 });
 
 describe('other gates', () => {
+  it('says why a path was blocked when the runner reported an error', () => {
+    const obs = clone(P1.observed);
+    obs.new!.agent_tool = null;
+    const r = evaluate(input(obs, { targetRevision: 'P1', pathErrors: { new: { agent_tool: 'Unauthenticated request to AI Gateway.' } } }));
+    const blocked = r.checks.find((c) => c.id === 'new.agent_tool.evidence');
+    expect(blocked?.explanation).toContain('Unauthenticated request to AI Gateway.');
+  });
+
   it('fails faithfulness when the tool returns 3,199 but the assistant says 3,999', () => {
     const obs = clone(P1.observed);
     obs.new!.agent_reported_line_cents = 3999;

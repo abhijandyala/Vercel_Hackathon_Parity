@@ -53,10 +53,11 @@ export function createVerifierService(deps: VerifierDeps) {
       let run;
       try {
         run = await deps.runShoppers({ targetRevision: d.target_revision, target: `${d.store_ref}:${d.target_revision}`, cohorts: d.cohort, item: scenario.item });
-      } catch {
-        run = { observed: {}, observedRevision: {} };
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        run = { observed: {}, observedRevision: {}, pathErrors: Object.fromEntries(d.cohort.map((c) => [c, { browser: why, agent_tool: why }])) };
       }
-      return evaluate({ ...scenario, cohorts: d.cohort, targetRevision: d.target_revision, observed: run.observed, observedRevision: run.observedRevision });
+      return evaluate({ ...scenario, cohorts: d.cohort, targetRevision: d.target_revision, observed: run.observed, observedRevision: run.observedRevision, pathErrors: run.pathErrors });
     };
     // Two fresh sessions: one to observe, one to reproduce (PRD p.7 / p.9).
     const attempts = [await evalOnce(), await evalOnce()];

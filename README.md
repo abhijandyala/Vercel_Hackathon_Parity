@@ -15,3 +15,35 @@ git clone https://github.com/abhijandyala/Vercel-Hackathon.git
 cd Vercel-Hackathon
 git checkout person-1   # or person-2 / person-3
 ```
+
+## Person 2: verifier service
+
+The verifier shops the store two ways: a real browser (Playwright, Path A) and Claude via AI Gateway with one allowlisted quote tool (Path B). It scores both against the approved rule with deterministic checks, opens one Vercel Board task per reproducible failure, and independently retests Person 3's previews.
+
+- **Webhook:** `POST /api/events` with header `x-parity-secret`. Send it `run.requested`, `repair.claimed`, `preview.ready` and `decision.recorded`.
+- **History:** `GET /api/events?case_id=LUMA-01` returns the events plus the current preview and verdict.
+- **Storefront contract for Person 1:** [docs/contracts/storefront.md](docs/contracts/storefront.md).
+
+The service keeps its event ledger in memory and launches Chromium, so run it as one long-lived Node process (`next start`), not as serverless functions.
+
+| Env var | Meaning |
+|---|---|
+| `PARITY_WEBHOOK_SECRET` | Shared secret for `x-parity-secret` |
+| `AI_GATEWAY_API_KEY` | Needed for Path B (the agent) |
+| `PARITY_AGENT_MODEL` | Default `anthropic/claude-sonnet-5.5` |
+| `PARITY_TARGETS` | JSON map from target ref to URL, e.g. `{"sample:luma:B1":"https://…","sample:preview:P1":"https://…"}`. Unlisted targets are refused. |
+| `PARITY_SUBSCRIBERS` | Comma-separated webhook URLs that receive `run.checked`, `issue.opened` and `retest.checked` |
+| `PARITY_BOARD` | `vercel` (default; needs `vercel link`) or `memory` |
+| `PARITY_BOARD_CHANNEL` | Default `parity` |
+
+Run it locally against the mock store:
+
+```bash
+npx playwright install chromium
+node scripts/mock-store.ts B1 4101 & node scripts/mock-store.ts P0 4102 & node scripts/mock-store.ts P1 4103 &
+npm run build && npx next start -p 3100   # with .env.local set as above
+curl -X POST localhost:3100/api/events -H "x-parity-secret: $SECRET" -H "content-type: application/json" \
+  --data "$(node -e 'console.log(JSON.stringify(require("./fixtures/luma-01.events.json")[0]))')"
+```
+
+`npm test` runs the regression suite. It includes a real-Chromium end-to-end run of B1 → one task → P0 rejected → P1 accepted.

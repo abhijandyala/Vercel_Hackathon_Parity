@@ -18,6 +18,8 @@ export interface ShopperRunResult {
   observed: Partial<Record<Cohort, CohortObservation>>;
   /** Revision each path's target reported serving. */
   observedRevision: Partial<Record<Path, string>>;
+  /** Why a path produced no quote. */
+  pathErrors?: Partial<Record<Cohort, Partial<Record<Path, string>>>>;
 }
 
 /** Runs Path A (browser) and Path B (agent) in separate fresh sessions. */
@@ -65,8 +67,9 @@ export async function retest(deps: RetestDeps, preview: Envelope<'preview.ready'
   let run: ShopperRunResult;
   try {
     run = await deps.runShoppers({ targetRevision: p.preview_revision, target: p.isolated_target, cohorts: deps.cohorts, item: deps.item });
-  } catch {
-    run = { observed: {}, observedRevision: {} };
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    run = { observed: {}, observedRevision: {}, pathErrors: Object.fromEntries(deps.cohorts.map((c) => [c, { browser: why, agent_tool: why }])) };
   }
 
   const result = evaluate({
@@ -77,6 +80,7 @@ export async function retest(deps: RetestDeps, preview: Envelope<'preview.ready'
     targetRevision: p.preview_revision,
     observed: run.observed,
     observedRevision: run.observedRevision,
+    pathErrors: run.pathErrors,
   });
 
   const event: Envelope<'retest.checked', RetestCheckedData> = {

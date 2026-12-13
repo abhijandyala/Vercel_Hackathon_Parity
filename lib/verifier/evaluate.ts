@@ -15,6 +15,8 @@ export interface EvaluateInput {
   observed: Partial<Record<Cohort, CohortObservation>>;
   /** Revision each path actually reported serving. Omitted = assumed to be the target. */
   observedRevision?: Partial<Record<Path, string>>;
+  /** Why a path produced no quote, as reported by the runner. */
+  pathErrors?: Partial<Record<Cohort, Partial<Record<Path, string>>>>;
 }
 
 export interface Divergence {
@@ -71,7 +73,8 @@ function checkPath(input: EvaluateInput, cohort: Cohort, path: Path, quote: Quot
 
   // 1 · Evidence
   if (!quote) {
-    add({ id: id('evidence'), gate: 'evidence', status: 'blocked', explanation: `${path} did not reach the cart quote` });
+    const why = input.pathErrors?.[cohort]?.[path];
+    add({ id: id('evidence'), gate: 'evidence', status: 'blocked', explanation: `${path} did not reach the cart quote${why ? `: ${why}` : ''}` });
     return checks;
   }
 

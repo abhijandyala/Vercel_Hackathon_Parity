@@ -79,7 +79,9 @@ export function createShopperRunner(deps: RunnerDeps) {
             ...((b as BrowserShopperResult).steps ?? []).flatMap((s) => (s.evidence_ref ? [s.evidence_ref] : [])),
           ],
         };
-        return [cohort, obs, b.revision, a.revision] as const;
+        const clean = (s?: string) => s?.replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0];
+        const errs = { ...(b.quote ? {} : { browser: clean(b.error) ?? 'no quote' }), ...(a.quote ? {} : { agent_tool: clean(a.error) ?? 'agent did not call the quote tool' }) };
+        return [cohort, obs, b.revision, a.revision, errs] as const;
       }),
     );
 
@@ -94,6 +96,7 @@ export function createShopperRunner(deps: RunnerDeps) {
     return {
       observed: Object.fromEntries(perCohort.map(([c, o]) => [c, o])),
       observedRevision,
+      pathErrors: Object.fromEntries(perCohort.map(([c, , , , errs]) => [c, errs])),
       attempts,
     };
   };
