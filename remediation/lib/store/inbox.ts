@@ -8,6 +8,7 @@
 import type { EventOf, ParityEvent, ParseResult } from '@/lib/domain/contract'
 import type { Effect } from '@/lib/domain/reducer'
 import type { CaseState } from '@/lib/domain/state'
+import { normalizeInbound, SECRET_HEADER, verifySharedSecret } from '@/lib/integrations/person2'
 
 export type Writer = 1 | 2
 
@@ -37,6 +38,8 @@ export type InboxDeps = {
   resume: (token: string, payload: ParityEvent) => Promise<{ runId: string } | null>
   /** Appends and publishes events the reducer emitted (review.requested, decision.validated, ...). */
   applyEffects?: (effects: ReduceResult['effects'], state: CaseState) => Promise<string[]>
+  /** Checks Person 2's shared `x-parity-secret` header. Defaults to `PERSON2_WEBHOOK_SECRET`. */
+  verifySecret?: (given: string) => boolean
 }
 
 export type InboxOutcome =
@@ -61,6 +64,8 @@ export type InboxResult = {
 }
 
 export const SIGNATURE_HEADER = 'x-parity-signature'
+/** Person 2's transport: the shared team secret, sent as is (see lib/integrations/person2.ts). */
+export { SECRET_HEADER }
 
 export const caseToken = (caseId: string, fingerprint: string) => `parity:case:${caseId}:${fingerprint}`
 export const retestToken = (caseId: string, attempt: string) => `parity:retest:${caseId}:${attempt}`
@@ -73,8 +78,16 @@ export function rebuild(deps: Pick<InboxDeps, 'initialState' | 'reduce'>, caseId
   return state
 }
 
-/** `POST /api/events`: signature first (the writer is the `owner` the body claims), then ingest. */
-export async function handleSignedEvent(deps: InboxDeps, rawBody: string, signature: string | null): Promise<InboxResult> {
+/**
+ * `POST /api/events`: authenticate first, then ingest. Either an `x-parity-signature` HMAC with the key
+ * of the writer the body's `owner` names, or Person 2's shared `x-parity-secret` (their webhook sends that).
+ */
+export async function handleSignedEvent(
+  deps: InboxDeps,
+  rawBody: string,
+  signature: string | null,
+  sharedSecret: string | null = null,
+): Promise<InboxResult> {
   let raw: unknown
   try {
     raw = JSON.parse(rawBody)
@@ -88,9 +101,11 @@ export async function handleSignedEvent(deps: InboxDeps, rawBody: string, signat
     // Owner 3 events are this service's own; nobody else may write them here.
     return { status: 403, body: { outcome: 'unauthorized', event_id, reason: 'writer_not_accepted' } }
   }
-  let verified = false
+  // The shared secret is Person 2's transport, so it may only carry owner-2 kinds. A decision
+  // (owner 1) always needs Person 1's HMAC signature.
+  let verified = owner === 2 && Boolean(sharedSecret) && (deps.verifySecret ?? verifySharedSecret)(sharedSecret!)
   try {
-    verified = Boolean(signature) && (await deps.verify(rawBody, signature, owner))
+    verified = verified || (Boolean(signature) && (await deps.verify(rawBody, signature, owner)))
   } catch {
     // e.g. the writer's key is not configured; say so without naming values
     return { status: 503, body: { outcome: 'unauthorized', event_id, reason: 'verifier_unavailable' } }
@@ -103,7 +118,7 @@ export async function handleSignedEvent(deps: InboxDeps, rawBody: string, signat
 
 /** Shared by the HTTP inbox and the Board watcher (which trusts Board identity instead of HMAC). */
 export async function ingest(deps: InboxDeps, raw: unknown): Promise<InboxResult> {
-  const parsed = deps.parse(raw)
+  const parsed = deps.parse(normalizeInbound(raw))
   if (!parsed.ok) {
     return {
       status: 422,

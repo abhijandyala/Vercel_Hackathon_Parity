@@ -168,6 +168,31 @@ describe('handleSignedEvent', () => {
   })
 })
 
+describe('shared secret (Person 2 transport)', () => {
+  const verifySecret = (given: string) => given === 'team-secret'
+
+  it('accepts an owner-2 event with the right shared secret and no HMAC', async () => {
+    const { deps, verify } = makeDeps({ verifySecret })
+    const r = await handleSignedEvent(deps, JSON.stringify(issue), null, 'team-secret')
+    expect(r.status).toBe(200)
+    expect(r.body.outcome).toBe('applied')
+    expect(verify).not.toHaveBeenCalled()
+  })
+
+  it('rejects a wrong shared secret', async () => {
+    const { deps } = makeDeps({ verifySecret })
+    const r = await handleSignedEvent(deps, JSON.stringify(issue), null, 'nope')
+    expect(r.status).toBe(401)
+  })
+
+  it('never lets the shared secret carry an owner-1 decision', async () => {
+    const { deps, store } = makeDeps({ verifySecret })
+    const r = await handleSignedEvent(deps, JSON.stringify(decision), null, 'team-secret')
+    expect(r.status).toBe(401)
+    expect(await store.list('LUMA-01')).toHaveLength(0)
+  })
+})
+
 describe('ingest', () => {
   it('returns the existing run when the start is a duplicate', async () => {
     const { deps } = makeDeps({ startRepair: async () => ({ runId: 'wrun_owner', duplicate: true }) })
