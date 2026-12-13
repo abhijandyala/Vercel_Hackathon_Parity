@@ -3,18 +3,17 @@
  * secrets; this is the second line: drop credential-named keys and mask token-shaped
  * strings.
  */
+import { SECRET_PATTERNS } from '@/lib/domain/scope-gate'
+
 const SECRET_KEY = /(secret|token|password|passwd|authorization|api[_-]?key|private[_-]?key|cookie|bypass)/i
 
-/** Token shapes (the scope gate's credential patterns, global, plus OIDC/JWT and Bearer). */
+/** The scope gate's credential patterns (global copies), plus shapes only a log would hold. */
 const SECRET_VALUE: RegExp[] = [
-  /\bsk_(?:live|test)_[A-Za-z0-9]{8,}/g, // Stripe
+  // Assignments are handled by SECRET_ASSIGNMENT below, which keeps the name readable.
+  ...SECRET_PATTERNS.filter(([, name]) => name !== 'credential assignment').map(
+    ([re]) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`),
+  ),
   /\bsk-[A-Za-z0-9_-]{20,}/g, // provider API keys
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g, // GitHub tokens
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g, // AWS access key id
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g, // Slack
-  /\bfk-[A-Za-z0-9_-]{20,}/g, // Factory
-  /\bvercel_blob_rw_[A-Za-z0-9_]+/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, // JWTs (OIDC)
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
@@ -26,8 +25,9 @@ const SECRET_ASSIGNMENT = /((?:api[_-]?key|secret|token|password|passwd)\s*[:=]\
 export const REDACTED = '[redacted]'
 
 function redactString(value: string): string {
-  const masked = SECRET_VALUE.reduce((s, re) => s.replace(re, REDACTED), value)
-  return masked.replace(SECRET_ASSIGNMENT, `$1$2${REDACTED}$2`)
+  // Assignments first, so the name stays readable; then any remaining token shape.
+  const named = value.replace(SECRET_ASSIGNMENT, `$1$2${REDACTED}$2`)
+  return SECRET_VALUE.reduce((s, re) => s.replace(re, REDACTED), named)
 }
 
 const isSecretViolation = (v: Record<string, unknown>) => v.code === 'SECRET' && typeof v.line === 'string'
