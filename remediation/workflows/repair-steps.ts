@@ -1,0 +1,311 @@
+/**
+ * Steps of the repair workflow. Each is short (one or two API calls, well under the
+ * 300 s Hobby function limit) and safe to retry: Board writes dedupe by event_id, the
+ * event log is write-once, Blob artifacts are write-once, env upserts are idempotent.
+ */
+import { EMIT_VERSION, KIND_OWNER, type EventOf, type Kind, type ParityEvent } from '@/lib/domain/contract'
+import { renderBrief } from '@/lib/domain/brief'
+import { p3EventId, nowUtc } from '@/lib/domain/ids'
+import { DEFAULT_ALLOWLIST, gatePatch, type GateResult } from '@/lib/domain/scope-gate'
+import type { CaseState, DecisionRecord } from '@/lib/domain/state'
+import * as board from '@/lib/integrations/board'
+import { triggerRepair } from '@/lib/integrations/factory'
+import { findPrForBranch, getPrFiles } from '@/lib/integrations/github'
+import { probeQuote, probeRevision } from '@/lib/integrations/store-probe'
+import { findDeploymentForSha, productionDeploymentId, setBranchEnv } from '@/lib/integrations/vercel'
+import { artifactBase, artifactUrl } from '@/lib/store/artifacts'
+import { objectStore } from '@/lib/store/blobio'
+import { isBoardRef, loadState, recordOwn, type PublishExtras } from '@/lib/store/case'
+
+/** Amounts the LUMA-01 check expects; the gate refuses patches that restate them. */
+export const LUMA_EXPECTED_CENTS = [3999, 800, 3199, 0, 500]
+export const REVISION_ENV = 'NEXT_PUBLIC_STORE_REVISION'
+
+export type RunConfig = { seedP0: boolean; maxFactoryAttempts: number }
+
+export async function loadConfig(): Promise<RunConfig> {
+  'use step'
+  return { seedP0: process.env.PARITY_SEED_P0 === '1', maxFactoryAttempts: 2 }
+}
+
+// ---------------------------------------------------------------- claim
+
+export type ClaimResult = { held: boolean; reason?: string; holder?: string | null }
+
+export async function claimStep(threadRef: string, runKey: string): Promise<ClaimResult> {
+  'use step'
+  if (!isBoardRef(threadRef)) return { held: true, reason: 'sample_thread' }
+  const c = await board.claimTask(threadRef, runKey)
+  return c.held ? { held: true } : { held: false, reason: c.reason, holder: c.holder ?? null }
+}
+
+/** Renews our lease; if it lapsed and nobody else took the task, claims it again (same token). */
+export async function renewStep(threadRef: string, runKey: string): Promise<ClaimResult> {
+  'use step'
+  if (!isBoardRef(threadRef)) return { held: true }
+  const r = await board.renewClaim(threadRef, runKey)
+  if (r.held) return { held: true }
+  const again = await board.claimTask(threadRef, runKey)
+  return again.held ? { held: true, reason: 'reclaimed' } : { held: false, reason: again.reason }
+}
+
+export async function settleTaskStep(
+  threadRef: string,
+  runKey: string,
+  how: 'complete' | 'release',
+  result: string,
+): Promise<string> {
+  'use step'
+  if (!isBoardRef(threadRef)) return 'sample_thread'
+  const r = how === 'complete' ? await board.completeTask(threadRef, runKey, result) : await board.releaseTask(threadRef, runKey)
+  return r.ok ? 'ok' : r.reason
+}
+
+// ---------------------------------------------------------------- state
+
+export type AttemptView = {
+  attempt: string
+  index: number
+  preview_revision: string
+  status: string
+  reason: string
+  parent_attempt?: string
+  source_revision: string
+  verdict?: { status: string; control_status: string; complete: boolean; reason: string; run_id: string }
+}
+
+export type Snapshot = {
+  source_revision?: string
+  current?: AttemptView
+  attempts: AttemptView[]
+  escalated: boolean
+  review?: { attempt: string; preview_revision: string }
+  decision?: DecisionRecord
+  decisions: DecisionRecord[]
+}
+
+function view(state: CaseState): Snapshot {
+  const toView = (a: CaseState['attempts'][number]): AttemptView => ({
+    attempt: a.attempt,
+    index: a.index,
+    preview_revision: a.preview_revision,
+    status: a.status,
+    reason: a.reason,
+    parent_attempt: a.parent_attempt,
+    source_revision: a.source_revision,
+    verdict: a.verdict && {
+      status: a.verdict.status,
+      control_status: a.verdict.control_status,
+      complete: a.verdict.complete,
+      reason: a.verdict.reason,
+      run_id: a.verdict.run_id,
+    },
+  })
+  const attempts = state.attempts.map(toView)
+  return {
+    source_revision: state.issue?.source_revision,
+    current: attempts.find((a) => a.attempt === state.current_attempt),
+    attempts,
+    escalated: Boolean(state.escalated),
+    review: state.review && { attempt: state.review.attempt, preview_revision: state.review.preview_revision },
+    decision: state.decision,
+    decisions: state.decisions,
+  }
+}
+
+export async function snapshotStep(caseId: string): Promise<Snapshot> {
+  'use step'
+  return view(await loadState(caseId))
+}
+
+// ---------------------------------------------------------------- emitting
+
+type OwnKind = Exclude<Kind, 'run.requested' | 'run.checked' | 'issue.opened' | 'retest.checked' | 'decision.recorded'>
+
+/** Builds and records one of our events (deterministic id), with its Board reply. */
+export async function emitStep<K extends OwnKind>(
+  issue: EventOf<'issue.opened'>,
+  attempt: string,
+  kind: K,
+  data: EventOf<K>['data'],
+  extras: PublishExtras = {},
+): Promise<{ event_id: string; outcome: string; reason?: string }> {
+  'use step'
+  const event = {
+    version: EMIT_VERSION,
+    event_id: p3EventId(issue.case_id, attempt, kind),
+    case_id: issue.case_id,
+    run_id: issue.run_id,
+    kind,
+    owner: KIND_OWNER[kind],
+    at: nowUtc(),
+    data,
+  } as ParityEvent
+  const r = await recordOwn(event, extras)
+  return { event_id: event.event_id, outcome: r.outcome, reason: r.reason }
+}
+
+export async function escalateStep(
+  issue: EventOf<'issue.opened'>,
+  attempt: string,
+  reason_code: string,
+  question: string,
+  answer_owner: string | number,
+) {
+  'use step'
+  return emitStep(issue, attempt, 'repair.escalated', {
+    thread_ref: issue.data.thread_ref,
+    attempt,
+    question: question.slice(0, 500),
+    answer_owner,
+    reason_code,
+  })
+}
+
+// ---------------------------------------------------------------- repair
+
+export async function setRevisionEnvStep(branch: string, revision: string): Promise<void> {
+  'use step'
+  await setBranchEnv(branch, REVISION_ENV, revision)
+}
+setRevisionEnvStep.maxRetries = 2
+
+export async function triggerFactoryStep(
+  issue: EventOf<'issue.opened'>,
+  attempt: AttemptView,
+  branch: string,
+  prior: AttemptView[],
+): Promise<{ status: number; nonce: string }> {
+  'use step'
+  const brief = renderBrief({
+    caseId: issue.case_id,
+    attempt: attempt.attempt,
+    previewRevision: attempt.preview_revision,
+    sourceRevision: attempt.source_revision,
+    fingerprint: issue.data.fingerprint,
+    threadRef: issue.data.thread_ref,
+    failedCheck: issue.data.failed_check,
+    expectedRule: issue.data.expected_rule,
+    allowedScope: issue.data.allowed_scope,
+    allowlist: DEFAULT_ALLOWLIST,
+    branch,
+    evidenceRefs: issue.data.evidence_refs,
+    evidence: [{ label: 'issue.opened', content: issue.data }],
+    priorAttempts: prior.map((p) => ({
+      attempt: p.attempt,
+      preview_revision: p.preview_revision,
+      outcome: p.verdict ? `${p.verdict.status}/${p.verdict.control_status}: ${p.verdict.reason}` : p.status,
+    })),
+  })
+  const r = await triggerRepair(brief, {
+    case_id: issue.case_id,
+    attempt: attempt.index,
+    branch,
+    preview_revision: attempt.preview_revision,
+    thread_ref: issue.data.thread_ref,
+  })
+  return { status: r.status, nonce: r.nonce }
+}
+// A retry after a lost 200 could start a second run; one try plus one retry at most.
+triggerFactoryStep.maxRetries = 1
+
+export type PrInfo = { number: number; headSha: string; htmlUrl: string; title: string }
+
+/** One poll: renew the claim, then look for the attempt's PR. */
+export async function pollPrStep(branch: string, threadRef: string, runKey: string): Promise<{ pr: PrInfo | null; claim: ClaimResult }> {
+  'use step'
+  const claim = await renewStep(threadRef, runKey)
+  const pr = await findPrForBranch(branch)
+  return { pr: pr && { number: pr.number, headSha: pr.headSha, htmlUrl: pr.htmlUrl, title: pr.title }, claim }
+}
+
+export type GateOutcome = GateResult & { diffPath: string; prPath: string; diffUrl: string; diffText: string }
+
+/** Fetches the PR's files, stores them (write-once), and runs the deterministic scope gate. */
+export async function gateStep(caseId: string, attempt: string, pr: PrInfo): Promise<GateOutcome> {
+  'use step'
+  const files = await getPrFiles(pr.number)
+  const gate = gatePatch({
+    files: files.map((f) => ({ path: f.path, status: f.status, patch: f.patchMissing ? '' : f.patch })),
+    expectedCents: LUMA_EXPECTED_CENTS,
+    allowlist: DEFAULT_ALLOWLIST,
+  })
+  const diffText = files.map((f) => `--- ${f.previousPath ?? f.path}\n+++ ${f.path}\n${f.patch}`).join('\n')
+  const base = artifactBase(caseId, attempt)
+  const objects = objectStore()
+  // Keyed by head SHA so a re-pushed branch gets its own record.
+  const diffPath = `${base}/${pr.headSha}.diff`
+  const prPath = `${base}/${pr.headSha}.pr.json`
+  await objects.putOnce(diffPath, diffText, 'text/plain; charset=utf-8')
+  await objects.putOnce(
+    prPath,
+    JSON.stringify({ number: pr.number, url: pr.htmlUrl, title: pr.title, head_sha: pr.headSha, files: files.map(({ path, status, githubStatus }) => ({ path, status, githubStatus })), gate }, null, 2),
+    'application/json',
+  )
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  const diffUrl = host ? `https://${host}${artifactUrl(diffPath)}` : artifactUrl(diffPath)
+  return { ...gate, diffPath, prPath, diffUrl, diffText: diffText.slice(0, 50_000) }
+}
+
+export type DeploymentView = { id: string; url: string; readyState: string } | null
+
+export async function deploymentStep(sha: string, threadRef: string, runKey: string): Promise<{ deployment: DeploymentView; claim: ClaimResult }> {
+  'use step'
+  const claim = await renewStep(threadRef, runKey)
+  const d = await findDeploymentForSha(sha)
+  return { deployment: d && { id: d.id, url: d.url, readyState: d.readyState }, claim }
+}
+
+export async function productionIdStep(): Promise<string | null> {
+  'use step'
+  return productionDeploymentId()
+}
+
+type Amounts = { line_cents: number; discount_cents: number; shipping_cents: number; base_cents: number }
+
+export type Preflight = {
+  ok: boolean
+  productionChanged: boolean
+  problems: string[]
+  revisions: { index: string; new: string; returning: string }
+  /** Contract `preflight` shape: cohort → path → amounts (the quote API is the agent-tool path). */
+  quotes: Record<'new' | 'returning', { agent_tool: Amounts }>
+  productionBefore: string | null
+  productionAfter: string | null
+  checkedAt: string
+}
+
+const amounts = (q: Amounts): Amounts => ({
+  line_cents: q.line_cents,
+  discount_cents: q.discount_cents,
+  shipping_cents: q.shipping_cents,
+  base_cents: q.base_cents,
+})
+
+/** Both paths on the immutable URL report the attempt's revision; production is untouched. */
+export async function preflightStep(url: string, expectedRevision: string, productionAtStart: string | null): Promise<Preflight> {
+  'use step'
+  const [index, qNew, qReturning, prodNow] = await Promise.all([
+    probeRevision(url),
+    probeQuote(url, 'new'),
+    probeQuote(url, 'returning'),
+    productionDeploymentId(),
+  ])
+  const problems: string[] = []
+  const revisions = { index, new: qNew.revision, returning: qReturning.revision }
+  for (const [path, rev] of Object.entries(revisions)) {
+    if (rev !== expectedRevision) problems.push(`${path} reports revision ${rev}, expected ${expectedRevision}`)
+  }
+  const productionChanged = prodNow !== productionAtStart
+  if (productionChanged) problems.push('production deployment changed during the run')
+  return {
+    ok: problems.length === 0,
+    productionChanged,
+    problems,
+    revisions,
+    quotes: { new: { agent_tool: amounts(qNew.quote) }, returning: { agent_tool: amounts(qReturning.quote) } },
+    productionBefore: productionAtStart,
+    productionAfter: prodNow,
+    checkedAt: nowUtc(),
+  }
+}

@@ -1,7 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { headers } from 'next/headers'
-import bundledSample from './sample-luma-01.json'
+import sampleFixture from '@/fixtures/luma-01.json'
 import { normalizeEvents, type TraceEvent } from './trace'
 
 export type Loaded =
@@ -27,22 +25,9 @@ async function loadFromApi(caseId: string): Promise<Loaded> {
   }
 }
 
-/**
- * Sample mode: Person 1's synthetic fixture. Prefers remediation/fixtures/luma-01.json when it
- * exists; otherwise uses the copy bundled with this page (origin/person-1 fixtures/luma-01.json).
- */
+/** Sample mode: Person 1's synthetic fixture (remediation/fixtures/luma-01.json), bundled at build time. */
 async function loadSample(caseId: string): Promise<Loaded> {
-  let raw: unknown = bundledSample
-  let from = 'bundled copy of Person 1 fixtures/luma-01.json'
-  try {
-    const text = await readFile(path.join(process.cwd(), 'fixtures', 'luma-01.json'), 'utf8')
-    raw = JSON.parse(text)
-    from = 'fixtures/luma-01.json'
-  } catch {
-    // Not present: keep the bundled copy.
-  }
-  const events = normalizeEvents((raw as { events?: unknown }).events ?? raw, caseId)
-  return { source: 'sample', events, from }
+  return { source: 'sample', events: normalizeEvents(sampleFixture.events, caseId), from: 'fixtures/luma-01.json' }
 }
 
 export function loadCase(caseId: string, sample: boolean): Promise<Loaded> {

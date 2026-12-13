@@ -1,0 +1,1 @@
+/verify A POST to https://httpbin.org/post with header Content-Type: application/json and body {"variant":"LUMA-100","quantity":1,"shopper":"new","market":"US","currency":"USD"} returns JSON whose json.quantity equals 1 and whose json.shopper equals "new". Test it with a single HTTP request (curl or equivalent) and report the raw response as evidence.
