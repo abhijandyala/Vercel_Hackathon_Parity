@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { Shell } from '@/app/components/Shell'
 import {
   ExternalLink,
   ProvenanceBadge,
   Ref,
   StatusPill,
+  formatCents,
   toStatus,
   utc,
   utcTime,
@@ -18,20 +20,37 @@ import {
   buildTrace,
   featuredAttempt,
   obj,
+  predatesFactoryFields,
   previewUrl,
+  productionProof,
   scopeGateOf,
   str,
+  type TraceEvent,
   type Trace,
 } from '../_lib/trace'
-import { AttemptCard, OriginBadge, provenanceFor } from './AttemptCard'
+import { AttemptCard, LEGACY_SAMPLE_NOTE, OriginBadge, provenanceFor } from './AttemptCard'
 import { QuoteTable } from './QuoteTable'
+
+/** Cases the trace is expected to show even before any event arrives. */
+const KNOWN_CASES = new Set(['LUMA-01'])
+
+const COHORT_WORDS: Record<string, string> = { new: 'a new shopper', returning: 'a returning shopper' }
+
+/** Route params arrive percent-encoded; a malformed escape is a bad URL, so 404. */
+function decodeCaseId(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    notFound()
+  }
+}
 
 export async function generateMetadata(props: PageProps<'/case/[caseId]'>): Promise<Metadata> {
   const { caseId } = await props.params
-  return { title: `Repair trace · ${decodeURIComponent(caseId)} · Parity` }
+  return { title: `Repair trace · ${decodeCaseId(caseId)} · Parity` }
 }
 
-function pageProvenance(source: 'api' | 'sample' | 'unavailable', trace: Trace): Provenance {
+function pageProvenance(source: 'store' | 'sample' | 'unavailable', trace: Trace): Provenance {
   if (source === 'sample') return { kind: 'sample' }
   const last = trace.events.at(-1)
   if (source === 'unavailable' || !last) return { kind: 'unavailable' }
@@ -47,21 +66,109 @@ function failedRow(failedCheck: string | undefined) {
   return cohort && path ? { cohort, path } : undefined
 }
 
-function Glance({ trace }: { trace: Trace }) {
+/** The bug in words, quoting only recorded amounts for one shopper on both paths. */
+function bugInWords(finding: TraceEvent | undefined, issue: TraceEvent | undefined): string | undefined {
+  const row = failedRow(str(issue?.data.failed_check))
+  if (!finding || !row) return undefined
+  const o = obj(obj(finding.data.observed)?.[row.cohort])
+  const browser = obj(o?.browser)?.line_cents
+  const agent = obj(o?.agent_tool)?.line_cents
+  const expected = obj(obj(finding.data.expected)?.[row.cohort])?.line_cents
+  if (typeof browser !== 'number' || typeof agent !== 'number') return undefined
+  const who = COHORT_WORDS[row.cohort] ?? `the ${row.cohort} shopper`
+  const policy = str(issue?.data.expected_rule)
+  return (
+    `For ${who} buying the same cart, the browser quoted ${formatCents(browser)} but the AI agent's quote tool ` +
+    `returned ${formatCents(agent)}` +
+    (typeof expected === 'number' ? `; the ${policy ?? 'store'} policy expects ${formatCents(expected)}.` : '.')
+  )
+}
+
+function gateStatusOf(status: string | undefined): Status {
+  if (status === 'pass') return 'pass'
+  if (status === 'reject' || status === 'no_patch') return 'fail'
+  return 'unavailable'
+}
+
+/** Three-line outcome for judges, built from the recorded events. */
+function OutcomeBanner({ trace, sample }: { trace: Trace; sample: boolean }) {
   const a = featuredAttempt(trace)
   const p = a?.preview?.data
+  const legacy = sample && predatesFactoryFields(a?.preview)
+  const gate = a ? scopeGateOf(a) : undefined
+  const retest = a?.retests.at(-1)
+  const prod = productionProof(trace)
+  return (
+    <section className="banner" aria-label="Outcome">
+      <ul className="banner__list">
+        <li>
+          <span className="banner__label">What Factory changed</span>
+          {p && !legacy ? (
+            <>
+              <StatusPill status={gateStatusOf(gate?.status)} label="Scope gate" />
+              <span>
+                <OriginBadge origin={p.origin} /> {str(p.changed_scope) ?? 'Change recorded'} ·{' '}
+                <ExternalLink href={p.pr_url}>Pull request</ExternalLink>
+              </span>
+            </>
+          ) : (
+            <>
+              <StatusPill status={p ? 'unavailable' : 'pending'} />
+              <span>{legacy ? LEGACY_SAMPLE_NOTE : 'No Factory change recorded yet.'}</span>
+            </>
+          )}
+        </li>
+        <li>
+          <span className="banner__label">Verified independently</span>
+          {retest ? (
+            <>
+              <StatusPill status={toStatus(retest.data.status)} />
+              <span>
+                The independent verifier retested preview <Ref value={retest.data.target_revision} /> on both shopper
+                paths; returning-shopper control <StatusPill status={toStatus(retest.data.control_status)} />
+              </span>
+            </>
+          ) : (
+            <>
+              <StatusPill status="pending" />
+              <span>Waiting for the independent verifier&rsquo;s retest of the preview.</span>
+            </>
+          )}
+        </li>
+        <li>
+          <span className="banner__label">Live store untouched</span>
+          <StatusPill status={prod.status} label={prod.label} />
+          <span>
+            {prod.basis === 'deployments' ? (
+              <>
+                Production deployment <Ref value={trace.production.before} /> before and{' '}
+                <Ref value={trace.production.after} /> after.
+              </>
+            ) : prod.basis === 'decision' ? (
+              'From the merchant’s decision record; no deployment ids were recorded.'
+            ) : (
+              'Recorded once the repair service checks production around the preview.'
+            )}
+          </span>
+        </li>
+      </ul>
+    </section>
+  )
+}
+
+function Glance({ trace, sample }: { trace: Trace; sample: boolean }) {
+  const a = featuredAttempt(trace)
+  const p = a?.preview?.data
+  const legacy = sample && predatesFactoryFields(a?.preview)
   const gate = a ? scopeGateOf(a) : undefined
   const url = previewUrl(a?.preview)
   const retest = a?.retests.at(-1)
-  const { before, after } = trace.production
-  const prodStatus: Status = before && after ? (before === after ? 'pass' : 'fail') : 'unavailable'
-  const gateStatus: Status =
-    gate?.status === 'pass' ? 'pass' : gate?.status === 'reject' || gate?.status === 'no_patch' ? 'fail' : 'unavailable'
+  const prod = productionProof(trace)
 
   return (
     <section className="card" aria-labelledby="glance-title">
       <div className="section-head">
-        <h2 id="glance-title">At a glance</h2>
+        <h2 id="glance-title">Evidence chain</h2>
         {a ? (
           <span className="small muted">
             Featured attempt <code>{a.id}</code>
@@ -70,7 +177,7 @@ function Glance({ trace }: { trace: Trace }) {
       </div>
       <ul className="glance">
         <li>
-          <span className="glance__label">1 · Finding</span>
+          <span className="glance__label">1 · Bug found</span>
           {trace.finding ? <StatusPill status={toStatus(trace.finding.data.status)} /> : <StatusPill status="pending" />}
           <span>
             {trace.issue ? (
@@ -79,39 +186,56 @@ function Glance({ trace }: { trace: Trace }) {
                 <Ref value={trace.finding?.data.target_revision} />
               </>
             ) : (
-              'Waiting for Person 2 to open the issue.'
+              'Waiting for the independent verifier to open the issue.'
             )}
           </span>
         </li>
+        {legacy ? (
+          <li>
+            <span className="glance__label">2–3 · Factory fix</span>
+            <StatusPill status="notReached" />
+            <span>{LEGACY_SAMPLE_NOTE}</span>
+          </li>
+        ) : (
+          <>
+            <li>
+              <span className="glance__label">2 · Factory fix</span>
+              {p ? <OriginBadge origin={p.origin} /> : <StatusPill status="notReached" />}
+              <span>
+                {p ? (
+                  <>
+                    Session <Ref value={p.factory_session_ref ?? p.artifact_ref} />
+                    {str(p.pr_url) ? (
+                      <>
+                        {' '}
+                        · <ExternalLink href={p.pr_url}>Pull request</ExternalLink>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  'No Factory output yet.'
+                )}
+              </span>
+            </li>
+            <li>
+              <span className="glance__label">3 · Stayed in scope</span>
+              {a ? <StatusPill status={gateStatusOf(gate?.status)} label="Scope gate" /> : <StatusPill status="notReached" />}
+              <span>{str(p?.changed_scope) ?? '—'}</span>
+            </li>
+          </>
+        )}
         <li>
-          <span className="glance__label">2 · Factory artifact</span>
-          {p ? <OriginBadge origin={p.origin} /> : <StatusPill status="notReached" />}
-          <span>
-            {p ? (
-              <>
-                Session <Ref value={p.factory_session_ref ?? p.artifact_ref} /> ·{' '}
-                <ExternalLink href={p.pr_url}>Pull request</ExternalLink>
-              </>
-            ) : (
-              'No Factory output yet.'
-            )}
-          </span>
-        </li>
-        <li>
-          <span className="glance__label">3 · Narrow change</span>
-          {a ? <StatusPill status={gateStatus} label="Scope gate" /> : <StatusPill status="notReached" />}
-          <span>{str(p?.changed_scope) ?? '—'}</span>
-        </li>
-        <li>
-          <span className="glance__label">4 · Immutable preview</span>
-          {url ? <StatusPill status="pass" label="Built" /> : <StatusPill status={a ? 'pending' : 'notReached'} />}
+          <span className="glance__label">4 · Isolated preview</span>
+          {a?.preview ? <StatusPill status="pass" label="Built" /> : <StatusPill status={a ? 'pending' : 'notReached'} />}
           <span>
             {url ? (
+              <ExternalLink href={url}>Open preview {str(p?.preview_revision) ?? ''}</ExternalLink>
+            ) : a?.preview ? (
               <>
-                <ExternalLink href={url}>Open preview {str(p?.preview_revision) ?? ''}</ExternalLink>
+                Preview <Ref value={p?.preview_revision} /> at <Ref value={p?.isolated_target} />
               </>
             ) : (
-              <Ref value={p?.isolated_target} />
+              'No preview yet.'
             )}
           </span>
         </li>
@@ -125,31 +249,33 @@ function Glance({ trace }: { trace: Trace }) {
           <span>
             {retest ? (
               <>
-                Person 2 on <Ref value={retest.data.target_revision} />, control{' '}
+                The independent verifier on <Ref value={retest.data.target_revision} />, control{' '}
                 <StatusPill status={toStatus(retest.data.control_status)} />
               </>
             ) : (
-              'Person 2 retests the exact preview; the repair worker never certifies its own fix.'
+              'The independent verifier retests the exact preview; the repair worker never certifies its own fix.'
             )}
           </span>
         </li>
         <li>
-          <span className="glance__label">6 · Production unchanged</span>
-          <StatusPill status={prodStatus} />
+          <span className="glance__label">6 · Live store untouched</span>
+          <StatusPill status={prod.status} label={prod.label} />
           <span>
-            {before || after ? (
+            {prod.basis === 'deployments' ? (
               <>
-                Production deployment before <Ref value={before} /> · after <Ref value={after} />
+                Production deployment <Ref value={trace.production.before} /> → <Ref value={trace.production.after} />
               </>
+            ) : prod.basis === 'decision' ? (
+              'From the merchant’s decision record.'
             ) : (
-              'Production deployment ids not recorded yet.'
+              'Not recorded yet.'
             )}
           </span>
         </li>
         <li>
-          <span className="glance__label">Impact</span>
-          <StatusPill status="unavailable" label="Not measured" />
-          <span>Impact not measured. No sales data is used; quote gaps are shown only as observed.</span>
+          <span className="glance__label">Business impact</span>
+          <StatusPill status="unavailable" />
+          <span>Impact not measured: no sales data is used, and quote gaps are shown only as observed.</span>
         </li>
       </ul>
     </section>
@@ -160,24 +286,21 @@ function EmptyState({ caseId, reason }: { caseId: string; reason?: string }) {
   return (
     <section className="card stack" aria-labelledby="empty-title">
       <h2 id="empty-title">No recorded events yet</h2>
-      {reason ? (
-        <p className="small">
-          <StatusPill status="unavailable" /> {reason}.
-        </p>
-      ) : (
-        <p className="small muted">The repair service has not recorded anything for {caseId} yet.</p>
-      )}
+      <p className="small muted">
+        {reason ? `${reason}. ` : ''}The repair service has not recorded anything for {caseId} yet.
+      </p>
       <p className="small">As the case runs, this page fills in, in this order:</p>
       <ol className="plain-list">
-        <li>Person 2&rsquo;s finding: the browser and the agent tool quote the same cart differently.</li>
+        <li>The independent verifier&rsquo;s finding: the browser and the agent tool quote the same cart differently.</li>
         <li>The Board task, claimed by the repair service as <code>parity-repair</code>.</li>
         <li>Each repair attempt: the Factory session, its pull request and the inline diff.</li>
         <li>The scope gate result and the immutable preview built from that exact commit.</li>
-        <li>Person 2&rsquo;s independent retest of that preview, shown above the worker&rsquo;s self-reported checks.</li>
-        <li>The merchant&rsquo;s decision, its validation, and proof that production was not modified.</li>
+        <li>The independent retest of that preview, shown above the worker&rsquo;s self-reported checks.</li>
+        <li>The merchant&rsquo;s decision, its validation, and proof that the live store was not modified.</li>
       </ol>
       <p className="small">
-        <Link href={`/case/${encodeURIComponent(caseId)}?sample=1`}>View the synthetic sample trace</Link> to see the layout.
+        <Link href={`/case/${encodeURIComponent(caseId)}?sample=1`}>View the synthetic sample trace</Link> to see the
+        layout.
       </p>
     </section>
   )
@@ -185,26 +308,37 @@ function EmptyState({ caseId, reason }: { caseId: string; reason?: string }) {
 
 export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
   const [{ caseId: rawId }, query] = await Promise.all([props.params, props.searchParams])
-  const caseId = decodeURIComponent(rawId)
+  const caseId = decodeCaseId(rawId)
   const sample = query.sample === '1'
   const loaded = await loadCase(caseId, sample)
+  if (loaded.events.length === 0 && !KNOWN_CASES.has(caseId)) notFound()
+
   const trace = buildTrace(caseId, loaded.events)
-  const prov = pageProvenance(loaded.source, trace)
   const attempts = trace.attempts
   const latestId = attempts.at(-1)?.id
   const casePath = `/case/${encodeURIComponent(caseId)}`
   const finding = trace.finding
   const issue = trace.issue
+  const bug = bugInWords(finding, issue)
+  const prod = productionProof(trace)
+  const empty = trace.events.length === 0
 
   return (
-    <Shell>
+    <Shell current={caseId === 'LUMA-01' ? 'luma' : 'other'}>
       <div className="section-head">
         <h1 className="page-title">Repair trace · {caseId}</h1>
-        <ProvenanceBadge p={prov} />
+        {empty && !sample ? (
+          <span className="badge">NO EVENTS YET</span>
+        ) : (
+          <ProvenanceBadge p={pageProvenance(loaded.source, trace)} />
+        )}
       </div>
+
+      {empty ? null : <OutcomeBanner trace={trace} sample={sample} />}
+
       <p className="lede">
-        Read-only record of how one pricing finding became one narrow change, built as an isolated preview,
-        retested independently, and decided on, without touching the live storefront.
+        Read-only record of how one pricing finding became one narrow change, built as an isolated preview, retested
+        independently, and decided on, without touching the live storefront.
       </p>
       <p className="small">
         {sample ? (
@@ -224,14 +358,14 @@ export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
         </p>
       ) : null}
 
-      {trace.events.length === 0 ? (
+      {empty ? (
         <div className="section">
           <EmptyState caseId={caseId} reason={loaded.source === 'unavailable' ? loaded.reason : undefined} />
         </div>
       ) : (
         <>
           <div className="section">
-            <Glance trace={trace} />
+            <Glance trace={trace} sample={sample} />
           </div>
 
           <section className="section" aria-labelledby="trace-title">
@@ -256,7 +390,7 @@ export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
                 <li>
                   <article className="card" aria-labelledby="finding-title">
                     <div className="section-head">
-                      <h3 id="finding-title">Finding · Person 2</h3>
+                      <h3 id="finding-title">Finding · independent verifier</h3>
                       <div className="step-meta" style={{ margin: 0 }}>
                         {finding ? <StatusPill status={toStatus(finding.data.status)} label="Baseline check" /> : null}
                         {finding ? (
@@ -264,6 +398,7 @@ export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
                         ) : null}
                       </div>
                     </div>
+                    {bug ? <p className="bug-statement">{bug}</p> : null}
                     <dl className="kv">
                       {issue ? (
                         <>
@@ -344,39 +479,26 @@ export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
           </section>
 
           <section className="section card" aria-labelledby="prod-title">
-            <h2 id="prod-title">Live storefront</h2>
+            <div className="section-head">
+              <h2 id="prod-title">Live store untouched</h2>
+              <StatusPill status={prod.status} label={prod.label} />
+            </div>
             <dl className="kv">
               <dt>Production deployment before</dt>
-              <dd>
-                <Ref value={trace.production.before} />
-              </dd>
+              <dd>{trace.production.before ? <Ref value={trace.production.before} /> : <span className="muted">Not recorded</span>}</dd>
               <dt>Production deployment after</dt>
+              <dd>{trace.production.after ? <Ref value={trace.production.after} /> : <span className="muted">Not recorded</span>}</dd>
+              <dt>Merchant&rsquo;s decision record</dt>
               <dd>
-                <Ref value={trace.production.after} />
-              </dd>
-              <dt>Result</dt>
-              <dd>
-                {trace.production.before && trace.production.after ? (
-                  trace.production.before === trace.production.after ? (
-                    <StatusPill status="pass" label="Production unchanged" />
-                  ) : (
-                    <StatusPill status="fail" label="Production deployment changed" />
-                  )
-                ) : (
-                  <StatusPill status="unavailable" />
-                )}
-              </dd>
-              <dt>Decision record</dt>
-              <dd>
-                {typeof trace.production.decisionSaysChanged === 'boolean' ? (
-                  <>production_changed: {trace.production.decisionSaysChanged ? 'true' : 'false'}</>
-                ) : (
-                  <StatusPill status="notReached" />
-                )}
+                {trace.production.decisionSaysChanged === false
+                  ? 'Live store not modified'
+                  : trace.production.decisionSaysChanged === true
+                    ? 'Live store modified'
+                    : 'No decision yet'}
               </dd>
             </dl>
             <p className="xs muted" style={{ marginBottom: 0 }}>
-              Repairs run in a separate public fork; every preview is a separate deployment. Approval means &ldquo;ready
+              Repairs run in a separate public fork, and every preview is its own deployment. Approval means &ldquo;ready
               for release review&rdquo;, not a release.
             </p>
           </section>
