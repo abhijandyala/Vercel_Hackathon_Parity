@@ -8,6 +8,7 @@ import type { TaskBoard } from './board/types';
 import { VercelTaskBoard } from './board/vercel';
 import { createVerifierService } from './service';
 import { createShopperRunner } from './shoppers/runner';
+import { runDiscoveryShopper } from './shoppers/discovery';
 import { Ledger } from './verifier/ledger';
 import { createTargetResolver } from './targets';
 
@@ -88,6 +89,13 @@ export function runtime(): Runtime {
     now: () => new Date().toISOString(),
     channel: env('PARITY_BOARD_CHANNEL', 'parity'),
     allowedPermissions: env('PARITY_PERMISSIONS', 'sample:test-only').split(','),
+    discover: (target, spec) =>
+      runDiscoveryShopper({ model: env('PARITY_AGENT_MODEL', 'anthropic/claude-sonnet-5.5'), storeUrl: resolveTarget(target), spec }),
+    fetchApproved: async (target) => {
+      const res = await fetch(new URL('/sample-store/approved', resolveTarget(target)), { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
+      if (!res.ok) throw new Error(`approved facts answered ${res.status}`);
+      return res.text();
+    },
     fetchCatalog: async (target) => {
       const res = await fetch(new URL('/api/sample-store/catalog', resolveTarget(target)), { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
       if (!res.ok) throw new Error(`catalog answered ${res.status}`);

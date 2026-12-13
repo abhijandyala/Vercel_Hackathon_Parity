@@ -67,6 +67,8 @@ export interface RunRequestedData {
   target_revision: string;
   permission_ref: string;
   snapshot: string;
+  /** Optional separate discovery test (PRD p.6): the shopper's request and what a right answer must satisfy. */
+  discovery?: import('../verifier/discovery').DiscoverySpec;
 }
 
 export interface RunCheckedData {
@@ -84,6 +86,8 @@ export interface RunCheckedData {
   execution?: Execution;
   /** Person 2 extension: catalog facts read from the store at the start of the window (and at the end, if they changed). */
   catalog_snapshot?: Record<string, unknown>;
+  /** Person 2 extension: discovery verdict, reported beside (never instead of) the price verdict. */
+  discovery?: import('../verifier/discovery').DiscoveryResult;
 }
 
 export interface IssueOpenedData {

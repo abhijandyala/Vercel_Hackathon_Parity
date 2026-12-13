@@ -20,7 +20,7 @@ const fixtureRunner = (sequence?: string[]): ShopperRunner => {
 
 const catalog = (price = 3999, inStock = true, revision = 'B1') => ({
   store_ref: 'sample:luma', revision, currency: 'USD',
-  products: [{ id: 'LUMA-MOISTURIZER', variants: [{ id: 'LUMA-50', size_ml: 50, list_price_cents: 2499, in_stock: true }, { id: 'LUMA-100', size_ml: 100, list_price_cents: price, in_stock: inStock }] }],
+  products: [{ id: 'LUMA-MOISTURIZER', description: 'A rich everyday cream for dry skin.', variants: [{ id: 'LUMA-50', size_ml: 50, list_price_cents: 2499, in_stock: true }, { id: 'LUMA-100', size_ml: 100, list_price_cents: price, in_stock: inStock }] }],
 });
 
 const setup = (runner = fixtureRunner(), catalogs: Array<ReturnType<typeof catalog>> = [catalog()]) => {
@@ -40,6 +40,13 @@ const setup = (runner = fixtureRunner(), catalogs: Array<ReturnType<typeof catal
     now: () => '2026-12-13T20:01:00Z',
     channel: 'parity',
     fetchCatalog: async () => catalogs[Math.min(c++, catalogs.length - 1)],
+    discover: async () => ({
+      report: { selected: 'LUMA-100', candidates: ['LUMA-50', 'LUMA-100'], attributes: { fragrance_free: { value: 'unknown', evidence: null }, dry_skin: { value: 'yes', evidence: 'for dry skin' } } },
+      toolText: ['{"description":"A rich everyday cream for dry skin."}'],
+      final_text: '',
+      model_id: 'test-model',
+    }),
+    fetchApproved: async () => '<p>Approved catalog: <strong>fragrance-free is true</strong>.</p>',
   });
   return { svc, published, board, ledger };
 };
@@ -90,6 +97,26 @@ describe('verifier service', () => {
     }
     const retest = published.find((e) => e.kind === 'retest.checked')!;
     expect((retest.data as any).expected.new.base_cents).toBe(3999);
+  });
+
+  it('runs discovery separately when requested and reports it beside the price verdict', async () => {
+    const { svc, published, board } = setup();
+    const e = ev(1);
+    (e.data as any).discovery = { request: 'Find the 100 ml fragrance-free moisturizer for dry skin under $40.', size_ml: 100, max_price_cents: 4000, attributes: ['fragrance_free', 'dry_skin'] };
+    await svc.handle(e);
+    const d = published[0].data as any;
+    expect(d.status).toBe('fail'); // the price verdict is unchanged
+    expect(d.coverage.discovery).toBe('in_scope');
+    expect(d.discovery).toMatchObject({ status: 'review', reason: 'attribute_unknown_on_text_path', selected: { variant: 'LUMA-100' } });
+    expect(d.discovery.attributes.find((a: any) => a.name === 'fragrance_free')).toMatchObject({ claimed: 'unknown', approved: true, outcome: 'unknown' });
+    expect(board.tasks).toHaveLength(1); // discovery opens no repair task
+  });
+
+  it('leaves discovery out of scope when not requested', async () => {
+    const { svc, published } = setup();
+    await svc.handle(ev(1));
+    expect((published[0].data as any).coverage.discovery).toBe('out_of_scope');
+    expect((published[0].data as any).discovery).toBeUndefined();
   });
 
   it('records when the run happened and what executed it', async () => {

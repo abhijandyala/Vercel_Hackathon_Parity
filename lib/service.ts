@@ -4,6 +4,8 @@ import { evaluate, toRunChecked, type EvaluateResult } from './verifier/evaluate
 import { intake } from './verifier/intake';
 import type { AcceptResult, Ledger } from './verifier/ledger';
 import { retest, type ShopperRunner } from './verifier/retest';
+import { evaluateDiscovery, parseApprovedFacts, type DiscoverySpec } from './verifier/discovery';
+import type { DiscoveryShopperResult } from './shoppers/discovery';
 import { loadScenario, sameSnapshot, snapshotFrom, type CatalogSnapshot, type Scenario } from './verifier/scenarios';
 
 // Person 2's service: reacts to run.requested and preview.ready, writes run.checked, issue.opened and retest.checked.
@@ -21,6 +23,10 @@ export interface VerifierDeps {
   allowedPermissions?: string[];
   /** Reads the store's catalog feed for a target ref (e.g. "sample:luma:B1"). */
   fetchCatalog: (target: string) => Promise<unknown>;
+  /** Runs the discovery shopper (request + text-only catalog) against a target. */
+  discover?: (target: string, spec: DiscoverySpec) => Promise<DiscoveryShopperResult>;
+  /** Reads the merchant's approved-facts page for a target (HTML). */
+  fetchApproved?: (target: string) => Promise<string>;
 }
 
 export interface HandleOutcome {
@@ -37,7 +43,7 @@ const sameOutcome = (a: EvaluateResult, b: EvaluateResult) =>
 export function createVerifierService(deps: VerifierDeps) {
   const allowed = deps.allowedPermissions ?? ['sample:test-only'];
   /** Scenario frozen at run.requested, per case. Every retest uses it unchanged. */
-  const frozen = new Map<string, { scenario: Scenario; snapshot: CatalogSnapshot }>();
+  const frozen = new Map<string, { scenario: Scenario; snapshot: CatalogSnapshot; catalog: any }>();
 
   const emit = async (e: Envelope, out: HandleOutcome) => {
     const r = deps.ledger.accept(e);
@@ -49,6 +55,26 @@ export function createVerifierService(deps: VerifierDeps) {
       out.errors.push(`publish ${e.kind} failed: ${err instanceof Error ? err.message : err}`);
     }
   };
+
+  /** Discovery is its own question: it never changes the price verdict and never opens a repair task. */
+  async function runDiscovery(target: string, spec: DiscoverySpec, catalog: any, out: HandleOutcome) {
+    if (!deps.discover || !deps.fetchApproved) return evaluateDiscovery({ spec, report: null, toolText: [], catalog, approved: {} });
+    let html = '';
+    try {
+      html = await deps.fetchApproved(target);
+    } catch (e) {
+      out.errors.push(`approved facts unavailable: ${e instanceof Error ? e.message : e}`);
+    }
+    const description = (catalog?.products ?? []).map((p: any) => p.description ?? '').join(' ');
+    const approved = parseApprovedFacts(html, description);
+    let shopper: DiscoveryShopperResult | null = null;
+    try {
+      shopper = await deps.discover(target, spec);
+    } catch (e) {
+      out.errors.push(`discovery failed: ${e instanceof Error ? e.message : e}`);
+    }
+    return { ...evaluateDiscovery({ spec, report: shopper?.report ?? null, toolText: shopper?.toolText ?? [], catalog, approved }), model: shopper?.model_id, answer: shopper?.final_text };
+  }
 
   async function onRunRequested(env: Envelope<'run.requested', RunRequestedData>, out: HandleOutcome) {
     const d = env.data;
@@ -81,6 +107,10 @@ export function createVerifierService(deps: VerifierDeps) {
     data.execution = { ...execution, started_at, finished_at: deps.now(), attempts: attempts.length };
     data.catalog_snapshot = { ...snapshot, ...(comparable ? {} : { at_end: after }) };
     if (!comparable) Object.assign(data, { status: 'review', reason: 'incomparable_window' });
+    if (d.discovery) {
+      data.coverage.discovery = 'in_scope';
+      data.discovery = await runDiscovery(`${d.store_ref}:${d.target_revision}`, d.discovery, frozen.get(env.case_id)!.catalog, out);
+    }
     else if (!stable) Object.assign(data, { status: 'review', reason: 'unstable_results' });
     await emit({ version: '1.0', event_id: `${env.case_id}:${env.run_id}:run.checked`, case_id: env.case_id, run_id: env.run_id, kind: 'run.checked', owner: 2, at: deps.now(), data }, out);
 
@@ -129,7 +159,7 @@ export function createVerifierService(deps: VerifierDeps) {
         if (!loaded) return { ...out, result: 'rejected', reason: 'unknown scenario, snapshot or variant' };
         const accepted = deps.ledger.accept(env);
         if (accepted.result !== 'accepted') return { ...out, result: accepted.result, reason: accepted.reason };
-        frozen.set(env.case_id, loaded);
+        frozen.set(env.case_id, { ...loaded, catalog });
         await onRunRequested(env as Envelope<'run.requested', RunRequestedData>, out);
         for (const e of accepted.released ?? []) if (e.kind === 'preview.ready') await onPreviewReady(e as Envelope<'preview.ready', PreviewReadyData>, out);
         return out;

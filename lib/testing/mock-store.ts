@@ -90,6 +90,15 @@ export function startMockStore(mode: StoreMode, port = 0): Promise<{ url: string
       res.setHeader('content-type', 'text/html; charset=utf-8');
       return res.end(storePage(mode));
     }
+    if (url.pathname === '/sample-store/approved') {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      return res.end(
+        '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"></head><body>' +
+          '<h1>Approved facts</h1><h2>Discovery: fragrance-free</h2>' +
+          '<p>Approved catalog: <strong>fragrance-free is true</strong>.</p>' +
+          '<p>Source: Front label in the product image; confirmed in the approved catalog.</p></body></html>',
+      );
+    }
     if (url.pathname === '/api/sample-store/catalog') {
       return json(200, {
         store_ref: 'sample:luma',
