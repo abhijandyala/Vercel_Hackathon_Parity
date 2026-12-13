@@ -146,12 +146,14 @@ describe('forwardEvent', () => {
 
   it('sends only the kinds Person 2 knows', async () => {
     const fetchImpl = okFetch()
-    for (const kind of ['repair.rejected', 'review.requested', 'preview.retired', 'decision.validated']) {
+    for (const kind of ['review.requested', 'preview.retired', 'decision.validated']) {
       const r = await forwardEvent({ ...preview, kind }, { url: 'u', secret: 's', fetchImpl })
       expect(r).toEqual({ status: 'skipped', reason: 'not_forwarded_kind' })
     }
-    expect((await forwardEvent({ ...preview, kind: 'repair.claimed' }, { url: 'u', secret: 's', fetchImpl })).status).toBe('sent')
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    for (const kind of ['repair.claimed', 'repair.rejected', 'repair.released']) {
+      expect((await forwardEvent({ ...preview, kind }, { url: 'u', secret: 's', fetchImpl })).status).toBe('sent')
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
 
   it('skips without a URL or a secret', async () => {

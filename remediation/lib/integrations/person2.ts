@@ -24,7 +24,13 @@ export const SECRET_ENV = 'PERSON2_WEBHOOK_SECRET'
 export const URL_ENV = 'PERSON2_URL'
 
 /** Our kinds Person 2's ledger accepts. Everything else we emit is ours alone. */
-export const FORWARDED_KINDS: ReadonlySet<string> = new Set(['repair.claimed', 'preview.ready'])
+export const FORWARDED_KINDS: ReadonlySet<string> = new Set([
+  'repair.claimed',
+  'preview.ready',
+  // Person 2's ledger (person-2 63b5e46) accepts these to close a claim, so a newer attempt can claim.
+  'repair.rejected',
+  'repair.released',
+])
 
 /** Whether `given` equals the shared team secret. False when the secret is not configured. */
 export function verifySharedSecret(given: string | null | undefined, secret: string | undefined = optionalEnv(SECRET_ENV)): boolean {
