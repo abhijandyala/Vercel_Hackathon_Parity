@@ -12,38 +12,52 @@ const PATH_LABEL: Record<string, string> = {
   agent_tool: 'Agent tool path',
 }
 
+const COMPARED = ['discount_cents', 'line_cents', 'shipping_cents'] as const
+
+/** Display-only: a path row differs from the policy expectation on any recorded amount. */
+function differs(quote: Json | undefined, expected: Json | undefined): boolean {
+  if (!quote || !expected) return false
+  return COMPARED.some(
+    (k) => typeof quote[k] === 'number' && typeof expected[k] === 'number' && quote[k] !== expected[k],
+  )
+}
+
 function QuoteRow({
   label,
   quote,
   highlighted,
+  showRevision,
 }: {
   label: string
   quote: Json | undefined
   highlighted: boolean
+  showRevision: boolean
 }) {
   return (
     <tr className={highlighted ? 'discrepancy' : undefined}>
       <th scope="row">
         {label}
-        {highlighted ? <span className="cents-src">Observed failure</span> : null}
+        {highlighted ? <span className="cents-src">Differs from policy</span> : null}
       </th>
       {quote ? (
         <>
           <td className="num">
-            <Money cents={quote.line_cents} field="line_cents" />
+            <Money cents={quote.discount_cents} field="discount_cents" />
           </td>
           <td className="num">
-            <Money cents={quote.discount_cents} field="discount_cents" />
+            <Money cents={quote.line_cents} field="line_cents" />
           </td>
           <td className="num">
             <Money cents={quote.shipping_cents} field="shipping_cents" />
           </td>
-          <td>
-            <code>{typeof quote.revision === 'string' ? quote.revision : '—'}</code>
-          </td>
+          {showRevision ? (
+            <td>
+              <code>{typeof quote.revision === 'string' ? quote.revision : '—'}</code>
+            </td>
+          ) : null}
         </>
       ) : (
-        <td colSpan={4}>
+        <td colSpan={showRevision ? 4 : 3}>
           <StatusPill status="notReached" />
         </td>
       )}
@@ -52,19 +66,23 @@ function QuoteRow({
 }
 
 /**
- * Per-shopper quotes as recorded by the writer (Person 2's run/retest, or the repair preflight).
- * Every amount comes from a *_cents field and shows that field; nothing is recomputed.
+ * Per-shopper quotes as recorded by the writer (the independent verifier's run/retest, or the
+ * repair preflight). Every amount comes from a *_cents field; nothing is recomputed.
+ * `highlight` marks one observed-failure row; `compareToExpected` marks every row that differs
+ * from the policy expectation (display only, never a verdict).
  */
 export function QuoteTable({
   caption,
   observed,
   expected,
   highlight,
+  compareToExpected = false,
 }: {
   caption: string
   observed: Json | undefined
   expected?: Json
   highlight?: { cohort: string; path: string }
+  compareToExpected?: boolean
 }) {
   const cohorts = Object.keys(observed ?? {})
   if (!observed || cohorts.length === 0) {
@@ -74,55 +92,69 @@ export function QuoteTable({
       </p>
     )
   }
+  const showRevision = cohorts.some((c) => {
+    const o = obj(observed[c])
+    return (['browser', 'agent_tool'] as const).some((p) => typeof obj(o?.[p])?.revision === 'string')
+  })
+  const cols = showRevision ? 5 : 4
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" role="region" aria-label={caption} tabIndex={0}>
       <table>
-        <caption>{caption}</caption>
+        <caption>
+          {caption}. Amounts are the recorded <code>*_cents</code> fields; hover an amount for its source.
+        </caption>
         <thead>
           <tr>
             <th scope="col">Path</th>
             <th scope="col" className="num">
-              Line total
+              Discount
             </th>
             <th scope="col" className="num">
-              Discount
+              Line total
             </th>
             <th scope="col" className="num">
               Shipping
             </th>
-            <th scope="col">Revision seen</th>
+            {showRevision ? <th scope="col">Revision seen</th> : null}
           </tr>
         </thead>
         {cohorts.map((cohort) => {
           const o = obj(observed[cohort])
+          const exp = obj(expected?.[cohort])
           const reported = o?.agent_reported_line_cents
           return (
             <tbody key={cohort}>
               <tr>
-                <th scope="colgroup" colSpan={5}>
+                <th scope="colgroup" colSpan={cols}>
                   {COHORT_LABEL[cohort] ?? cohort}
                 </th>
               </tr>
               {expected ? (
-                <QuoteRow label={PATH_LABEL.expected} quote={obj(expected[cohort])} highlighted={false} />
+                <QuoteRow label={PATH_LABEL.expected} quote={exp} highlighted={false} showRevision={showRevision} />
               ) : null}
-              {(['browser', 'agent_tool'] as const).map((p) => (
-                <QuoteRow
-                  key={p}
-                  label={PATH_LABEL[p]}
-                  quote={obj(o?.[p])}
-                  highlighted={highlight?.cohort === cohort && highlight.path === p}
-                />
-              ))}
+              {(['browser', 'agent_tool'] as const).map((p) => {
+                const quote = obj(o?.[p])
+                const marked = highlight
+                  ? highlight.cohort === cohort && highlight.path === p
+                  : compareToExpected && differs(quote, exp)
+                return (
+                  <QuoteRow
+                    key={p}
+                    label={PATH_LABEL[p]}
+                    quote={quote}
+                    highlighted={marked}
+                    showRevision={showRevision}
+                  />
+                )
+              })}
               {typeof reported === 'number' ? (
                 <tr>
                   <th scope="row">Agent&rsquo;s reply to the shopper</th>
+                  <td className="num muted xs">in its own words</td>
                   <td className="num">
                     <Money cents={reported} field="agent_reported_line_cents" />
                   </td>
-                  <td colSpan={3} className="muted xs">
-                    What the agent told the shopper in its own words
-                  </td>
+                  <td colSpan={cols - 3} />
                 </tr>
               ) : null}
             </tbody>

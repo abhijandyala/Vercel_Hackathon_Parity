@@ -77,21 +77,23 @@ export function utcTime(iso: string | undefined): string {
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
+/** Formats recorded integer cents for display. Never used to derive a price or a verdict. */
+export function formatCents(cents: number): string {
+  return usd.format(cents / 100)
+}
+
 /**
- * Renders integer cents from Person 2 / preflight as USD, with the source field shown.
- * Never used to derive a price or a verdict.
+ * Renders recorded integer cents (independent verifier or preflight) as USD.
+ * The source field and raw cents sit in the title; the table caption names the source.
  */
 export function Money({ cents, field }: { cents: unknown; field: string }) {
   if (typeof cents !== 'number' || !Number.isInteger(cents)) {
-    return <StatusPill status="unavailable" />
+    return <span className="muted">—</span>
   }
   return (
-    <>
-      <span className="money">{usd.format(cents / 100)}</span>
-      <span className="cents-src">
-        {field} {cents}
-      </span>
-    </>
+    <span className="money" title={`${field}: ${cents}`}>
+      {formatCents(cents)}
+    </span>
   )
 }
 

@@ -654,3 +654,89 @@ summary {
 .diff-file > summary:hover {
   background: var(--line);
 }
+
+/* ---------- Outcome banner ---------- */
+
+.banner {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0 1.25rem;
+}
+
+.banner__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.banner__list li {
+  display: grid;
+  grid-template-columns: 11rem auto 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  font-size: 0.875rem;
+}
+
+.banner__list li > * {
+  justify-self: start;
+  min-width: 0;
+}
+
+.banner__label {
+  font-weight: 600;
+}
+
+@media (max-width: 40rem) {
+  .banner__list li {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}
+
+.bug-statement {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--highlight-soft);
+  border-left: 4px solid var(--highlight-line);
+  border-radius: 4px;
+  font-size: 0.9375rem;
+}
+
+/* Independent retest border follows its verdict. */
+.subsection--independent.tone-pass {
+  border-color: var(--pass);
+}
+.subsection--independent.tone-fail {
+  border-color: var(--fail);
+}
+.subsection--independent.tone-blocked {
+  border-color: var(--blocked);
+}
+.subsection--independent.tone-review {
+  border-color: var(--review);
+}
+.subsection--independent.tone-idle {
+  border-color: var(--line);
+  border-left-color: var(--idle);
+}
+
+.table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+@media (max-width: 40rem) {
+  th,
+  td {
+    padding: 0.4rem 0.4rem;
+  }
+}

@@ -218,12 +218,14 @@ export function featuredAttempt(trace: Trace): Attempt | undefined {
 
 export type StatusWord = 'pass' | 'fail' | 'blocked' | 'review' | 'pending' | 'historical' | 'unavailable' | 'notReached'
 
-/** Summarises an attempt for its header. Person 2's retest decides pass/fail; nothing else does. */
+/**
+ * Summarises an attempt for its header. The independent verifier's retest decides pass/fail;
+ * nothing else does. A retired preview keeps its verdict and gets a separate Historical pill.
+ */
 export function attemptStatus(a: Attempt): { status: StatusWord; label: string } {
   if (a.rejected) return { status: 'fail', label: 'Rejected by scope gate' }
   if (a.escalated && !a.preview) return { status: 'review', label: 'Escalated' }
   const last = a.retests.at(-1)
-  if (a.retired) return { status: 'historical', label: 'Preview retired' }
   if (last) {
     const s = last.data.status
     if (s === 'pass') return { status: 'pass', label: 'Independent retest' }
@@ -254,4 +256,42 @@ export function previewUrl(preview: TraceEvent | undefined): string | undefined 
   const target = str(preview.data.isolated_target)
   if (target && /^https?:\/\//.test(target)) return target
   return str(obj(obj(preview.data.targets)?.browser)?.url)
+}
+
+/**
+ * True when a preview.ready predates the v1.1 Factory fields (Person 1's synthetic sample).
+ * The UI collapses those rows into one line instead of a column of "Unavailable".
+ */
+export function predatesFactoryFields(preview: TraceEvent | undefined): boolean {
+  if (!preview) return false
+  const d = preview.data
+  return (
+    d.origin === undefined &&
+    d.pr_url === undefined &&
+    d.factory_session_ref === undefined &&
+    d.scope_gate === undefined &&
+    d.preflight === undefined
+  )
+}
+
+export type ProductionProof = {
+  status: StatusWord
+  label: string
+  basis: 'deployments' | 'decision' | 'none'
+}
+
+/**
+ * Whether the live store was modified. Deployment ids from preflight are the strongest proof;
+ * without them, fall back to the production_changed flag on the decision records.
+ */
+export function productionProof(trace: Trace): ProductionProof {
+  const { before, after, decisionSaysChanged } = trace.production
+  if (before && after) {
+    return before === after
+      ? { status: 'pass', label: 'Live store untouched', basis: 'deployments' }
+      : { status: 'fail', label: 'Production deployment changed', basis: 'deployments' }
+  }
+  if (decisionSaysChanged === false) return { status: 'pass', label: 'Not modified (decision record)', basis: 'decision' }
+  if (decisionSaysChanged === true) return { status: 'fail', label: 'Modified (decision record)', basis: 'decision' }
+  return { status: 'pending', label: 'Not yet recorded', basis: 'none' }
 }
