@@ -51,6 +51,7 @@ describe('GET /api/events', () => {
     const body = await res.json();
     expect(body.events.map((e: Envelope) => e.kind)).toEqual(['run.requested', 'run.checked', 'issue.opened']);
     expect(body.state.thread_ref).toBe('sample:board:01');
+    expect(body.measurement.pass_rate).toBe('1/2 paired tasks passed');
   });
 
   it('requires case_id', async () => {

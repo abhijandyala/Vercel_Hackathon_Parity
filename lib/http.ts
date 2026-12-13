@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { Envelope } from './contract/types';
 import type { HandleOutcome } from './service';
 import type { Ledger } from './verifier/ledger';
+import { measure } from './verifier/measure';
 
 // HTTP webhook surface (team transport). Teammates POST envelopes to /api/events with x-parity-secret.
 
@@ -32,5 +33,6 @@ export async function handleEventsGet(req: Request, ledger: Ledger, secret: stri
   if (!authorized(req, secret)) return Response.json({ error: 'unauthorized' }, { status: 401 });
   const caseId = new URL(req.url).searchParams.get('case_id');
   if (!caseId) return Response.json({ error: 'case_id required' }, { status: 400 });
-  return Response.json({ events: ledger.events(caseId), state: ledger.state(caseId) });
+  const events = ledger.events(caseId);
+  return Response.json({ events, state: ledger.state(caseId), measurement: measure(events) });
 }
