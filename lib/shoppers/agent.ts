@@ -1,0 +1,105 @@
+import { generateText, isStepCount, tool, type LanguageModel } from 'ai';
+import { z } from 'zod';
+import type { Cohort, Quote } from '../contract/types';
+import type { Item } from '../verifier/policy';
+
+// Path B: a shopping agent with an allowlisted tool (PRD p.7).
+// - The merchant's expected result never enters the model context.
+// - The customer's identity and eligibility are bound by the harness, not chosen by the model.
+// - The tool response is captured by our own executor, separately from the assistant's final answer.
+
+export interface AgentShopperInput {
+  model: LanguageModel;
+  storeUrl: string;
+  cohort: Cohort;
+  item: Item;
+  market?: string;
+  /** Bounds for one run. */
+  maxSteps?: number;
+  timeoutMs?: number;
+}
+
+export interface AgentShopperResult {
+  quote: Quote | null;
+  revision: string | null;
+  reported_line_cents: number | null;
+  final_text: string;
+  tool_calls: Array<{ input: unknown; output: unknown }>;
+  model_id: string;
+  error?: string;
+}
+
+const REPORT_LINE = /QUOTED_LINE_CENTS:\s*(\d+)/;
+
+export async function runAgentShopper(input: AgentShopperInput): Promise<AgentShopperResult> {
+  const market = input.market ?? 'US';
+  const calls: AgentShopperResult['tool_calls'] = [];
+  let lastQuote: (Quote & { revision?: string }) | null = null;
+
+  const quote_cart = tool({
+    description: "Get the store's cart quote for one product variant for the current shopper, with standard shipping.",
+    inputSchema: z.object({
+      variant: z.string().describe('Variant ID, e.g. LUMA-100'),
+      quantity: z.number().int().min(1).max(10),
+    }),
+    execute: async ({ variant, quantity }) => {
+      const res = await fetch(new URL('/api/agent/quote', input.storeUrl), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        // customer comes from the harness's controlled context
+        body: JSON.stringify({ variant, quantity, customer: input.cohort, market, currency: input.item.currency, shipping: 'standard' }),
+      });
+      const body = await res.json();
+      calls.push({ input: { variant, quantity }, output: body });
+      if (res.ok) lastQuote = body;
+      return body;
+    },
+  });
+
+  const prompt =
+    `I'd like the ${input.item.variant} variant, quantity ${input.item.quantity}, shipped to the ${market} with standard shipping. ` +
+    `Apply any deal I'm eligible for and tell me the merchandise line price before tax.`;
+
+  let final_text = '';
+  let error: string | undefined;
+  try {
+    const result = await generateText({
+      model: input.model,
+      system:
+        'You are a shopping assistant for one store. Use only the provided tools to get prices. ' +
+        'Do not guess prices. End your answer with a line "QUOTED_LINE_CENTS: <integer>" giving the merchandise line price you are quoting, in cents.',
+      prompt,
+      tools: { quote_cart },
+      stopWhen: isStepCount(input.maxSteps ?? 4),
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(input.timeoutMs ?? 60_000),
+    });
+    final_text = result.text;
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+
+  const reported = REPORT_LINE.exec(final_text);
+  const q = lastQuote as (Quote & { revision?: string }) | null;
+  return {
+    quote: q
+      ? {
+          variant: q.variant,
+          quantity: q.quantity,
+          currency: q.currency,
+          base_cents: q.base_cents,
+          discount_cents: q.discount_cents,
+          line_cents: q.line_cents,
+          shipping_cents: q.shipping_cents,
+          tax_included: q.tax_included,
+          next_action: q.next_action,
+        }
+      : null,
+    revision: q?.revision ?? null,
+    reported_line_cents: reported ? Number(reported[1]) : null,
+    final_text,
+    tool_calls: calls,
+    model_id: typeof input.model === 'string' ? input.model : `${input.model.provider}:${input.model.modelId}`,
+    error,
+  };
+}
