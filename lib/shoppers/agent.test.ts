@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { startMockStore } from '../testing/mock-store';
 import { runAgentShopper } from './agent';
 
@@ -72,5 +73,39 @@ describe('agent shopper (Path B)', () => {
       item,
     });
     expect(r.quote).toBeNull();
+  });
+
+  it('retries a store request whose response never arrives', async () => {
+    // The first quote request hangs (a dropped response); later ones are proxied to the mock store.
+    let quoteRequests = 0;
+    const flaky = createServer((req, res) => {
+      if (req.url === '/api/sample-store/quote' && ++quoteRequests === 1) return;
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', async () => {
+        const up = await fetch(new URL(req.url!, store.url), {
+          method: req.method,
+          headers: { 'content-type': 'application/json' },
+          body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+        });
+        res.writeHead(up.status, { 'content-type': 'application/json' }).end(await up.text());
+      });
+    });
+    await new Promise<void>((r) => flaky.listen(0, '127.0.0.1', r));
+    try {
+      const r = await runAgentShopper({
+        model: model(toolCall({ variant: 'LUMA-100', quantity: 1 }), text('QUOTED_LINE_CENTS: 3999')),
+        storeUrl: `http://127.0.0.1:${(flaky.address() as AddressInfo).port}`,
+        cohort: 'new',
+        item,
+        toolTimeoutMs: 300,
+      });
+      expect(quoteRequests).toBe(2);
+      expect(r.error).toBeUndefined();
+      expect(r.quote?.line_cents).toBe(3999);
+    } finally {
+      flaky.closeAllConnections();
+      flaky.close();
+    }
   });
 });

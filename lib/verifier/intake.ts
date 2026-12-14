@@ -144,12 +144,12 @@ export async function intake(board: TaskBoard, attempts: EvaluateResult[], ctx: 
   try {
     const existing = await board.findTask(ctx.channel, labels);
     if (existing) {
-      await board.reply(existing.id, `Reproduced again (${ctx.run_id} on ${ctx.revision}).\n\n${finding.body}`, `${finding.fingerprint}|${ctx.run_id}`);
+      await board.reply(existing.id, `Reproduced again (${ctx.run_id} on ${ctx.revision}).\n\n${finding.body}`, `${ctx.channel}|${ctx.case_id}|${finding.fingerprint}|${ctx.run_id}`);
       threadId = existing.id;
       action = 'updated';
     } else {
       try {
-        threadId = (await board.createTask(ctx.channel, finding.body, labels, `${finding.fingerprint}|${ctx.revision}`)).id;
+        threadId = (await board.createTask(ctx.channel, finding.body, labels, `${ctx.channel}|${finding.fingerprint}|${ctx.revision}`)).id;
       } catch (e) {
         if (e instanceof BoardUnavailableError) throw e;
         // The create may have landed before the connection failed: look before retrying.
