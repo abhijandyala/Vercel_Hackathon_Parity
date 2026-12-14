@@ -1,0 +1,34 @@
+{
+  "batch_id": "DRIFT-01",
+  "store_ref": "sample:driftwell",
+  "repo": "cibarbia05/parity-sleep-store",
+  "base_branch": "main",
+  "baseline_tag": "S2",
+  "rule": "WINTER-200",
+  "findings": [
+    {
+      "id": "S1-PROMO",
+      "file": "lib/store/agent/discount.ts",
+      "branch": "ws/DRIFT-01-promo",
+      "title": "fix(agent-quote): apply WINTER-200 discount",
+      "defect": "Agent quote discount_cents is 0 for an eligible US Sleep System; the browser cart gives 20000 per unit.",
+      "fix_hint": "Browser cart (lib/store/cart-quote.ts): isPromotionEligible(product, req) ? promotionDiscountCents(product, req.quantity) : 0, from ../pricing"
+    },
+    {
+      "id": "S1-SHIP",
+      "file": "lib/store/agent/shipping.ts",
+      "branch": "ws/DRIFT-01-ship",
+      "title": "fix(agent-quote): free standard shipping under WINTER-200",
+      "defect": "Agent quote charges standard shipping (4900) under WINTER-200; the browser cart charges 0.",
+      "fix_hint": "Browser cart: standardShippingCents(isPromotionEligible(product, req)), from ../pricing"
+    },
+    {
+      "id": "S1-GIFT",
+      "file": "lib/store/agent/gifts.ts",
+      "branch": "ws/DRIFT-01-gift",
+      "title": "fix(agent-quote): include WINTER-200 bundled gift",
+      "defect": "Agent quote gifts is [] under WINTER-200; the browser cart includes the bundled Cotton Sheet Set.",
+      "fix_hint": "Browser cart: bundledGiftSkus(isPromotionEligible(product, req)), from ../pricing"
+    }
+  ]
+}
