@@ -90,6 +90,22 @@ function gateStatusOf(status: string | undefined): Status {
   return 'unavailable'
 }
 
+function ProductionIds({ trace }: { trace: Trace }) {
+  const { before, after } = trace.production
+  if (before && before === after) {
+    return (
+      <>
+        Production deployment <Ref value={before} /> was the same before and after the repair.
+      </>
+    )
+  }
+  return (
+    <>
+      Production deployment <Ref value={before} /> before, <Ref value={after} /> after.
+    </>
+  )
+}
+
 /** Three-line outcome for judges, built from the recorded events. */
 function OutcomeBanner({ trace, sample }: { trace: Trace; sample: boolean }) {
   const a = featuredAttempt(trace)
@@ -140,10 +156,7 @@ function OutcomeBanner({ trace, sample }: { trace: Trace; sample: boolean }) {
           <StatusPill status={prod.status} label={prod.label} />
           <span>
             {prod.basis === 'deployments' ? (
-              <>
-                Production deployment <Ref value={trace.production.before} /> before and{' '}
-                <Ref value={trace.production.after} /> after.
-              </>
+              <ProductionIds trace={trace} />
             ) : prod.basis === 'decision' ? (
               'From the merchant’s decision record; no deployment ids were recorded.'
             ) : (
@@ -204,7 +217,15 @@ function Glance({ trace, sample }: { trace: Trace; sample: boolean }) {
               <span>
                 {p ? (
                   <>
-                    Session <Ref value={p.factory_session_ref ?? p.artifact_ref} />
+                    {str(p.factory_session_ref) ? (
+                      <>
+                        Session <Ref value={p.factory_session_ref} />
+                      </>
+                    ) : p.origin === 'seeded_by_team' ? (
+                      'Seeded by the team; no Factory session'
+                    ) : (
+                      'No Factory session recorded'
+                    )}
                     {str(p.pr_url) ? (
                       <>
                         {' '}
@@ -262,9 +283,7 @@ function Glance({ trace, sample }: { trace: Trace; sample: boolean }) {
           <StatusPill status={prod.status} label={prod.label} />
           <span>
             {prod.basis === 'deployments' ? (
-              <>
-                Production deployment <Ref value={trace.production.before} /> → <Ref value={trace.production.after} />
-              </>
+              <ProductionIds trace={trace} />
             ) : prod.basis === 'decision' ? (
               'From the merchant’s decision record.'
             ) : (
@@ -324,7 +343,7 @@ export default async function CasePage(props: PageProps<'/case/[caseId]'>) {
   const empty = trace.events.length === 0
 
   return (
-    <Shell current={caseId === 'LUMA-01' ? 'luma' : 'other'}>
+    <Shell current={caseId === 'LUMA-01' ? 'luma' : 'other'} caseId={caseId}>
       <div className="section-head">
         <h1 className="page-title">Repair trace · {caseId}</h1>
         {empty && !sample ? (

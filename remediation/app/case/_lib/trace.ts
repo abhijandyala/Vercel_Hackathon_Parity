@@ -288,7 +288,7 @@ export function productionProof(trace: Trace): ProductionProof {
   const { before, after, decisionSaysChanged } = trace.production
   if (before && after) {
     return before === after
-      ? { status: 'pass', label: 'Live store untouched', basis: 'deployments' }
+      ? { status: 'pass', label: 'Unchanged', basis: 'deployments' }
       : { status: 'fail', label: 'Production deployment changed', basis: 'deployments' }
   }
   if (decisionSaysChanged === false) return { status: 'pass', label: 'Not modified (decision record)', basis: 'decision' }

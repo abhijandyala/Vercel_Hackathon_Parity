@@ -3,6 +3,7 @@ import {
   ExternalLink,
   ProvenanceBadge,
   Ref,
+  safeHref,
   StatusPill,
   toStatus,
   utc,
@@ -47,6 +48,16 @@ export function OriginBadge({ origin }: { origin: unknown }) {
 function toneOf(status: unknown): string {
   if (status === 'pass' || status === 'fail' || status === 'blocked' || status === 'review') return status
   return 'idle'
+}
+
+/**
+ * Worker check words go beyond the verdict vocabulary. `expected_fail` is a pinned test that
+ * asserts the old defect, so it is shown as a Fail the worker expected, not as a problem.
+ */
+function WorkerStatus({ value }: { value: unknown }) {
+  if (value === 'expected_fail') return <StatusPill status="fail" label="Expected" />
+  if (value === 'skipped' || value === 'not_run') return <StatusPill status="notReached" />
+  return <StatusPill status={toStatus(value)} />
 }
 
 function asList(value: unknown): string[] {
@@ -300,7 +311,21 @@ export function AttemptCard({
               <dl className="kv">
                 <dt>Factory session</dt>
                 <dd>
-                  <Ref value={p?.factory_session_ref ?? p?.artifact_ref} />
+                  {str(p?.factory_session_ref) ? (
+                    <Ref value={p?.factory_session_ref} />
+                  ) : p?.origin === 'seeded_by_team' ? (
+                    <span className="muted">None: seeded by the team</span>
+                  ) : (
+                    <StatusPill status="unavailable" />
+                  )}
+                </dd>
+                <dt>Recorded patch</dt>
+                <dd>
+                  {safeHref(p?.artifact_ref) ? (
+                    <ExternalLink href={p?.artifact_ref}>Open the stored patch</ExternalLink>
+                  ) : (
+                    <Ref value={p?.artifact_ref} />
+                  )}
                 </dd>
                 <dt>Pull request</dt>
                 <dd>
@@ -461,8 +486,9 @@ export function AttemptCard({
                 A reachability check before the preview goes to the independent verifier. It is not a verdict.
               </p>
               <QuoteTable
-                caption={`Quotes preview ${revision ?? ''} served to each path during preflight`}
+                caption={`Quotes preview ${revision ?? ''} served during preflight`}
                 observed={obj(preflight.quotes)}
+                recordedPathsOnly
               />
             </>
           ) : (
@@ -487,7 +513,7 @@ export function AttemptCard({
             <ul className="check-list">
               {workerChecks.map((c, i) => (
                 <li key={`${str(c.name) ?? 'check'}-${i}`}>
-                  <StatusPill status={toStatus(c.status)} />
+                  <WorkerStatus value={c.status} />
                   <span>{str(c.name) ?? 'Unnamed check'}</span>
                   {str(c.detail) ? <span className="muted xs">{str(c.detail)}</span> : null}
                 </li>

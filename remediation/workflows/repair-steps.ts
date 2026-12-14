@@ -13,7 +13,7 @@ import { buildReplyText } from '@/lib/integrations/board'
 import { triggerRepair } from '@/lib/integrations/factory'
 import { findPrForBranch, getPrFiles } from '@/lib/integrations/github'
 import { probeQuote, probeRevision } from '@/lib/integrations/store-probe'
-import { findDeploymentForSha, productionDeploymentId, setBranchEnv } from '@/lib/integrations/vercel'
+import { createDeploymentForSha, getDeployment, productionDeploymentId, setBranchEnv } from '@/lib/integrations/vercel'
 import { artifactBase, artifactUrl } from '@/lib/store/artifacts'
 import { objectStore } from '@/lib/store/blobio'
 import { isBoardRef, loadState, recordOwn, type PublishExtras } from '@/lib/store/case'
@@ -60,6 +60,26 @@ export async function settleTaskStep(
   if (!isBoardRef(threadRef)) return 'sample_thread'
   const r = how === 'complete' ? await board.completeTask(threadRef, runKey, result) : await board.releaseTask(threadRef, runKey)
   return r.ok ? 'ok' : r.reason
+}
+
+/**
+ * Hands the Board task back when the run ends without a decision, so it doesn't sit claimed
+ * until the lease lapses. Escalated: block it for a person (kind needs_input) with the reason.
+ * Otherwise (e.g. a stale attempt stopped): release it. A claim that's already over is fine.
+ */
+export async function closeOutStep(caseId: string, threadRef: string, runKey: string): Promise<string> {
+  'use step'
+  if (!isBoardRef(threadRef)) return 'sample_thread'
+  const state = await loadState(caseId)
+  if (state.decision) return 'decided'
+  if (state.escalated) {
+    const event = state.log.find((e) => e.event_id === state.escalated!.event_id)
+    const question = event?.kind === 'repair.escalated' ? event.data.question : ''
+    const r = await board.blockTask(threadRef, runKey, `Escalated (${state.escalated.reason_code}): ${question}`, 'needs_input')
+    return r.ok ? 'blocked' : r.reason
+  }
+  const r = await board.releaseTask(threadRef, runKey)
+  return r.ok ? 'released' : r.reason
 }
 
 // ---------------------------------------------------------------- state
@@ -343,11 +363,35 @@ export async function gateStep(caseId: string, attempt: string, pr: PrInfo): Pro
 
 export type DeploymentView = { id: string; url: string; readyState: string } | null
 
-export async function deploymentStep(sha: string, threadRef: string, runKey: string): Promise<{ deployment: DeploymentView; claim: ClaimResult }> {
+/**
+ * Once the attempt's branch exists (its PR was found): set the branch-scoped revision env,
+ * then build a fresh preview of the PR head with it. The push's own auto-build may predate
+ * the env and report the default revision, so the workflow waits on THIS deployment only.
+ * Idempotent: setBranchEnv upserts, createDeploymentForSha reuses its own deployment.
+ */
+export async function buildPreviewStep(
+  branch: string,
+  sha: string,
+  attempt: string,
+  revision: string,
+): Promise<{ id: string; url: string; readyState: string; created: boolean }> {
+  'use step'
+  await setBranchEnv(branch, REVISION_ENV, revision)
+  const { deployment, created } = await createDeploymentForSha(branch, sha, { parityAttempt: attempt, parityRevision: revision })
+  return { id: deployment.id, url: deployment.url, readyState: deployment.readyState, created }
+}
+buildPreviewStep.maxRetries = 2
+
+/** One poll of the attempt's own deployment, renewing the claim. */
+export async function deploymentStatusStep(
+  deploymentId: string,
+  threadRef: string,
+  runKey: string,
+): Promise<{ deployment: DeploymentView; claim: ClaimResult }> {
   'use step'
   const claim = await renewStep(threadRef, runKey)
-  const d = await findDeploymentForSha(sha)
-  return { deployment: d && { id: d.id, url: d.url, readyState: d.readyState }, claim }
+  const d = await getDeployment(deploymentId)
+  return { deployment: { id: d.id, url: d.url, readyState: d.readyState }, claim }
 }
 
 export async function productionIdStep(): Promise<string | null> {
