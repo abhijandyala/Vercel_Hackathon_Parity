@@ -74,7 +74,7 @@ These are price gaps as observed in a sample store. **Sales impact is not measur
 
 <p align="center"><img src="docs/readme/loop.png" alt="Nine steps across Sarah, the verifier, Vercel and Factory, with timings from LUMA-01" width="100%"></p>
 
-The three teammates' services share one contract of versioned messages. Each message type has exactly one writer: the merchant app (Person 1) writes the request and the decision, the verifier (Person 2) writes findings and retests, and the repair service (Person 3) writes claims and previews. No service grades its own work.
+Three services share one contract of versioned messages. Each message type has exactly one writer: the merchant app writes the request and the decision, the verifier writes findings and retests, and the repair service writes claims and previews. No service grades its own work.
 
 <p align="center"><img src="docs/readme/timeline.png" alt="Timeline of the LUMA-01 run: 4 min 14 s to a verified fix" width="100%"></p>
 
@@ -178,12 +178,12 @@ Then open the [repair trace](https://parity-remediation.vercel.app/case/LUMA-01)
 
 ## Repository
 
-| Where | Owner | What it is |
+| Where | Part | What it is |
 |---|---|---|
-| [`app/`](app/), [`components/`](components/), [`lib/`](lib/) | Person 1 | The merchant app: landing page, onboarding, dashboard, decision screen, and the sample store at baseline B1 |
-| [`verifier/`](verifier/) | Person 2 | The verifier: Playwright browser shopper, Claude agent shopper, rule-based verdicts, Board tasks and retests |
-| [`remediation/`](remediation/) | Person 3 | The repair service (Next.js 16 and Vercel Workflow): signed inbox, case state, scope gate, Board, Factory, Vercel and GitHub clients, trace pages, MCP server |
-| [`cli/`](cli/) | Person 3 | `parity check <case>` for CI |
+| [`app/`](app/), [`components/`](components/), [`lib/`](lib/) | Merchant app | Landing page, onboarding, dashboard, decision screen, and the sample store at baseline B1 |
+| [`verifier/`](verifier/) | Verifier | Playwright browser shopper, Claude agent shopper, rule-based verdicts, Board tasks and retests |
+| [`remediation/`](remediation/) | Repair service | Next.js 16 and Vercel Workflow: signed inbox, case state, scope gate, Board, Factory, Vercel and GitHub clients, trace pages, MCP server |
+| [`cli/`](cli/) | Repair service | `parity check <case>` for CI |
 | [`docs/prd/`](docs/prd/) | Team | The three product specs and the shared message contract |
 
 ```bash
