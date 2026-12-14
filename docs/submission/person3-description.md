@@ -33,6 +33,12 @@ The remediation service: when Person 2's verifier proves that the AI shopping as
 
 Also built: a read-only **Parity MCP server** (`/api/mcp`, token-gated) that a Factory Droid can connect to with `droid mcp add`, plus a zero-dependency CLI (`cli/parity.mjs check LUMA-01` exits non-zero unless the case is verified). This is the PRD's developer access, enforcing the same gates as the website.
 
+## Is Agentic: measured improvement (Vercel × Ora)
+- **Readiness PR** https://github.com/cibarbia05/parity-luma-repairs/pull/14 (draft; B1 production untouched): server-rendered content, Markdown negotiation with `Vary: Accept`, a Markdown 404, llms.txt, a sitemap, JSON-LD and trust pages.
+- **Before:** B1 scored **55**, "Important blockers remain", with 3/6 essential checks: https://is-agentic.com/scan/parity-luma-repairs-53uji4yj8-abhijandyalas-projects.vercel.app
+- **After:** the preview scored **96**, "Strong technical baseline", with **6/6 essential checks (80/80)**: https://is-agentic.com/scan/parity-luma-repairs-rc8ceriaj-abhijandyalas-projects.vercel.app
+- **Regression guard:** the chained automation also checked the live LUMA-01 repair PR automatically: https://github.com/cibarbia05/parity-luma-repairs/pull/15#issuecomment-7684136560
+
 ## What Vercel did
 - **Vercel Board:** Person 2 opens one task per finding. My service claims it by ID (exactly once, with the lease renewed during the run) and posts every step into the same thread as `parity-event@1` blocks: claim, Factory artifact with the diff attached, preview (`vercel-deployment@1` block), retest, review request and decision.
 - **Vercel for GitHub previews:** every repair PR gets an immutable per-commit deployment, labeled with its revision (`P0`, `P1`) through a branch-scoped environment variable.
