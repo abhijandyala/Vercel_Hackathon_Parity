@@ -37,18 +37,30 @@ function resolveTarget(target: string): string {
   })(target);
 }
 
+// This host sometimes loses a response from Vercel's edge: each request has a 10 s timeout and gets
+// one more try. All three callers are safe to repeat (GETs, and events the subscriber dedupes by event_id).
+async function retryOnce<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op();
+  } catch {
+    return op();
+  }
+}
+
 async function publish(e: Envelope) {
   const subscribers = env('PARITY_SUBSCRIBERS').split(',').map((s) => s.trim()).filter(Boolean);
   const results = await Promise.allSettled(
     subscribers.map((url) =>
-      fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-parity-secret': env('PARITY_WEBHOOK_SECRET') },
-        body: JSON.stringify(e),
-        signal: AbortSignal.timeout(10_000),
-      }).then((r) => {
-        if (!r.ok && r.status !== 409) throw new Error(`${url} answered ${r.status}`);
-      }),
+      retryOnce(() =>
+        fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-parity-secret': env('PARITY_WEBHOOK_SECRET') },
+          body: JSON.stringify(e),
+          signal: AbortSignal.timeout(10_000),
+        }).then((r) => {
+          if (!r.ok && r.status !== 409) throw new Error(`${url} answered ${r.status}`);
+        }),
+      ),
     ),
   );
   const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
@@ -91,16 +103,16 @@ export function runtime(): Runtime {
     allowedPermissions: env('PARITY_PERMISSIONS', 'sample:test-only').split(','),
     discover: (target, spec) =>
       runDiscoveryShopper({ model: env('PARITY_AGENT_MODEL', 'anthropic/claude-sonnet-5.5'), storeUrl: resolveTarget(target), spec }),
-    fetchApproved: async (target) => {
+    fetchApproved: (target) => retryOnce(async () => {
       const res = await fetch(new URL('/sample-store/approved', resolveTarget(target)), { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
       if (!res.ok) throw new Error(`approved facts answered ${res.status}`);
       return res.text();
-    },
-    fetchCatalog: async (target) => {
+    }),
+    fetchCatalog: (target) => retryOnce(async () => {
       const res = await fetch(new URL('/api/sample-store/catalog', resolveTarget(target)), { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
       if (!res.ok) throw new Error(`catalog answered ${res.status}`);
       return res.json();
-    },
+    }),
   });
   g.__parity = { ledger, service };
   return g.__parity;
