@@ -7,16 +7,14 @@ import { DEMO_CATALOG } from '@/lib/onboarding/demoCatalog'
 import type { Setup } from '@/lib/onboarding/workspace'
 
 import { formatMoney } from './format'
-import { CARD, Chip, INPUT } from './ui'
+import { CARD, INPUT } from './ui'
 
 /** Screen 1: a searchable checklist of the (demo) catalog. */
 export function ProductsStep({
   products,
-  storeName,
   onChange,
 }: {
   products: Setup['products']
-  storeName: string
   onChange: (products: Setup['products']) => void
 }) {
   const [query, setQuery] = useState('')
@@ -38,47 +36,42 @@ export function ProductsStep({
   }
 
   return (
-    <div className={`flex flex-col gap-5 p-6 sm:p-8 ${CARD}`}>
+    <div className={`flex flex-col gap-4 p-5 sm:p-6 ${CARD}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip dashed>Demo catalog</Chip>
-          <p className="text-[14px] text-ink-muted">
-            Sample products for {storeName}. A real connection would list the store&apos;s own
-            products.
-          </p>
+        <label className="relative block w-full sm:max-w-[360px]">
+          <span className="sr-only">Search products</span>
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search products"
+            className={`${INPUT} pl-9`}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-ink-muted">
+          <p>Sample products for the demo.</p>
+          <span aria-live="polite" className="font-medium text-ink">
+            {chosen.size} selected
+          </span>
         </div>
-        <span className="font-mono text-[12px] text-ink-muted" aria-live="polite">
-          {chosen.size} selected
-        </span>
       </div>
 
-      <label className="relative block">
-        <span className="sr-only">Search products</span>
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search products"
-          className={`${INPUT} pl-9`}
-        />
-      </label>
-
       {shown.length === 0 ? (
-        <p className="rounded-[18px] border border-dashed border-[#d9d9d9] px-4 py-6 text-center text-[14px] text-ink-muted">
+        <p className="rounded-[8px] border border-dashed border-[#d9d9d9] px-4 py-6 text-center text-[14px] text-ink-muted">
           No products match &ldquo;{query}&rdquo;.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-[#eeeeee] rounded-[18px] border border-black/[0.06]">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((p) => {
             const on = chosen.has(p.id)
             return (
               <li key={p.id}>
                 <label
-                  className={`flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-[#f5faff]' : 'hover:bg-[#fafafa]'}`}
+                  className={`flex h-full cursor-pointer items-start gap-3 rounded-[8px] border px-4 py-3 transition-colors ${on ? 'border-accent bg-[#f5faff]' : 'border-black/[0.06] hover:bg-[#fafafa]'}`}
                 >
                   <input
                     type="checkbox"
@@ -88,7 +81,7 @@ export function ProductsStep({
                   />
                   <span
                     aria-hidden="true"
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${
                       on ? 'border-accent bg-accent text-white' : 'border-[#cfcfcf] bg-white'
                     }`}
                   >

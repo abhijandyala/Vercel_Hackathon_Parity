@@ -61,6 +61,8 @@ export type Workspace = {
   signedOutAccount?: Account
   connections: Connection[]
   setup?: Setup
+  /** "Use demo store": the dashboard shows labeled sample data instead of the live feed. */
+  demoData?: boolean
 }
 
 const KEY = 'parity.workspace.v1'
@@ -128,6 +130,11 @@ export function removeConnection(platform: PlatformId) {
 
 export function setSetup(setup: Setup | undefined) {
   write({ ...read(), setup })
+}
+
+/** Turns the dashboard's labeled sample data on or off. */
+export function setDemoData(on: boolean) {
+  write({ ...read(), demoData: on || undefined })
 }
 
 /**

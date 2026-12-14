@@ -95,14 +95,6 @@ export default function Home() {
               lead="One customer, two ways in."
               rest="Parity shops your website and an AI agent side by side, and records every step."
             />
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/case/LUMA-01" className="pill pill-sm pill-primary">
-                Open the sample case
-              </Link>
-              <Link href="/run" className="pill pill-sm pill-secondary">
-                Run the sample
-              </Link>
-            </div>
             <div className="mt-16">
               <CompareDemo />
             </div>
@@ -132,14 +124,6 @@ export default function Home() {
               lead="See the exact price, not a score."
               rest="What each customer paid, what they should have paid, and what a fix changed."
             />
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/case/LUMA-01" className="pill pill-sm pill-primary">
-                Open case LUMA-01
-              </Link>
-              <Link href="/sample-store" className="pill pill-sm pill-secondary">
-                Visit the sample store
-              </Link>
-            </div>
             <div className="mt-16">
               <EvidenceChart />
             </div>
@@ -171,14 +155,14 @@ export default function Home() {
                 tone="dark"
                 className="max-w-[760px]"
                 lead="Ready to check your holiday offer?"
-                rest="Run the sample in one click and follow it from the first mismatch to an approved fix."
+                rest="Create an account, connect your store, and see where the offers split."
               />
               <div className="mt-9 flex flex-wrap gap-3">
-                <Link href="/run" className="pill pill-secondary !text-[#333]">
-                  Run the sample store
-                </Link>
                 <Link href="/signup" className="pill pill-secondary !text-[#333]">
                   Check my store
+                </Link>
+                <Link href="/dashboard" className="pill pill-secondary !text-[#333]">
+                  Open the dashboard
                 </Link>
               </div>
             </div>

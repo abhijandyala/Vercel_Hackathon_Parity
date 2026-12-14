@@ -11,12 +11,10 @@ export type Platform = {
   id: PlatformId
   name: string
   kind: 'store' | 'source' | 'public'
-  /** One line under the name. */
+  /** One short line under the name (eight words at most). */
   tagline: string
   /** What Parity would read, in plain words. */
   reads: string[]
-  /** What it cannot do, shown before connecting. */
-  limits: string[]
   /** Real OAuth start URL from Person 3; empty means demo connection. */
   connectUrl: string
 }
@@ -26,9 +24,8 @@ export const PLATFORMS: readonly Platform[] = [
     id: 'shopify',
     name: 'Shopify',
     kind: 'store',
-    tagline: 'Products, prices, discounts and the cart quote.',
+    tagline: 'Products, prices, discounts and cart quotes.',
     reads: ['Products and variants', 'Prices and discounts', 'Cart quotes'],
-    limits: ['Never places orders', 'Never changes your live store'],
     connectUrl: '',
   },
   {
@@ -37,7 +34,6 @@ export const PLATFORMS: readonly Platform[] = [
     kind: 'store',
     tagline: 'Products, prices and coupons.',
     reads: ['Products', 'Prices and coupons'],
-    limits: ['Never places orders', 'Never changes your live store', 'No cart quotes yet'],
     connectUrl: '',
   },
   {
@@ -46,25 +42,22 @@ export const PLATFORMS: readonly Platform[] = [
     kind: 'store',
     tagline: 'Products and prices.',
     reads: ['Products', 'Prices'],
-    limits: ['Never places orders', 'Never changes your live store', 'No discounts or carts yet'],
     connectUrl: '',
   },
   {
     id: 'github',
     name: 'GitHub',
     kind: 'source',
-    tagline: 'Your storefront code, so a fix can be proposed on a preview.',
+    tagline: 'Optional. Fixes proposed as code.',
     reads: ['One repository you choose'],
-    limits: ['Proposes changes on a preview branch only', 'Gives no access to your store'],
     connectUrl: '',
   },
   {
     id: 'public_url',
     name: 'Public URL',
     kind: 'public',
-    tagline: 'Any public storefront. No account needed.',
+    tagline: 'Any public product page.',
     reads: ['Public product pages'],
-    limits: ['Read only', 'Cannot check carts or private rules'],
     connectUrl: '',
   },
 ]

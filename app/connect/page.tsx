@@ -10,9 +10,8 @@ export default function ConnectPage() {
     <OnboardingShell
       step="connect"
       demo
-      band="Connect a platform"
-      lead="Where does your store live?"
-      rest="Pick your platform. Add GitHub too if you want fixes proposed as code."
+      lead="Connect your store."
+      rest="Parity only reads, never buys or changes anything."
     >
       <ConnectChooser />
     </OnboardingShell>

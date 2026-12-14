@@ -1,6 +1,6 @@
 /**
- * Test-only helpers: a DashboardProvider fed by the shared sample fixture. Never imported by the
- * product UI, which only ever shows the live feed.
+ * Test-only helpers: a DashboardProvider fed by the shared sample fixture. The product UI shows
+ * the live feed, or labeled sample data only after the merchant turns on the demo store.
  */
 import { render } from '@testing-library/react'
 import { vi } from 'vitest'

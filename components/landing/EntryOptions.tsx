@@ -1,4 +1,4 @@
-import { ArrowRight, GitBranch, Globe, Plug, Store, type LucideIcon } from 'lucide-react'
+import { ArrowRight, GitBranch, Globe, Plug, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 
 import { PixelField, type Palette } from './PixelField'
@@ -20,23 +20,14 @@ const OPTIONS: {
   cta: string
 }[] = [
   {
-    title: 'Sample store',
-    icon: Store,
-    palette: 'blue',
-    verifies:
-      'Runs the holiday scenario on a store our team controls, including a proposed repair.',
-    limit: 'Synthetic store. Every run is labeled a live test of the sample or a recorded replay.',
-    href: '/run',
-    cta: 'Run the sample',
-  },
-  {
     title: 'Public URL',
     icon: Globe,
     palette: 'green',
     verifies: 'Observes a permitted public product page and its machine-readable product data.',
     limit:
       'No private policy, merchant connection or writes. Cart checks need an authorized environment.',
-    cta: 'Not in this demo',
+    href: '/connect/public_url',
+    cta: 'Add a URL',
   },
   {
     title: 'Connected store',
@@ -44,7 +35,8 @@ const OPTIONS: {
     palette: 'orange',
     verifies: 'Checks the products, rules, market and permissions your connection approves.',
     limit: 'Lists only the reads your connection supports. Shows Reconnect when access expires.',
-    cta: 'Not in this demo',
+    href: '/connect',
+    cta: 'Connect a store',
   },
   {
     title: 'Connected source',
@@ -52,14 +44,15 @@ const OPTIONS: {
     palette: 'purple',
     verifies: 'Attaches the code behind your store when a finding is caused by code.',
     limit: 'Optional. Needs a named preview scope. Never asks you to paste a token here.',
-    cta: 'Not in this demo',
+    href: '/connect/github',
+    cta: 'Connect GitHub',
   },
 ]
 
 /** PRD page 9 entry options, as the reference's hover cards: dotted gray at rest, a colored pixel fill on hover. */
 export function EntryOptions() {
   return (
-    <ul className="grid gap-8 sm:grid-cols-2 xl:grid-cols-4">
+    <ul className="grid gap-8 sm:grid-cols-2 xl:grid-cols-3">
       {OPTIONS.map((o) => {
         const Icon = o.icon
         const body = (

@@ -4,7 +4,7 @@ import type { Account } from '@/lib/onboarding/workspace'
 
 /** The white card used across onboarding and the dashboard states. */
 export const CARD =
-  'flex flex-col gap-6 rounded-[24px] border border-black/[0.06] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,.03),0_18px_44px_rgba(0,0,0,.07)] sm:p-8'
+  'flex flex-col gap-6 rounded-[10px] border border-white/70 bg-white/95 p-7 shadow-[0_1px_2px_rgba(0,0,0,.03),0_24px_60px_rgba(0,0,0,.12)] backdrop-blur-xl sm:p-9'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -56,7 +56,7 @@ export function Field({
         name={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className="h-11 w-full rounded-[14px] border border-black/[0.06] bg-white px-3.5 text-[15px] text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,.04)] transition-colors placeholder:text-ink-faint focus:border-accent aria-invalid:border-fail"
+        className="h-12 w-full rounded-[6px] border border-black/[0.06] bg-white px-4 text-[15px] text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,.04)] transition-colors placeholder:text-ink-faint focus:border-accent aria-invalid:border-fail"
         {...input}
       />
       {error && (

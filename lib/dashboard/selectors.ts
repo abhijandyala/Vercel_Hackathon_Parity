@@ -242,6 +242,12 @@ function describe(e: ParityEvent): string {
       return `${e.data.preview_revision} retested: ${e.data.status}, control ${e.data.control_status}`
     case 'decision.recorded':
       return `${e.data.preview_revision}: ${e.data.decision.replaceAll('_', ' ')}`
+    case 'review.requested':
+      return 'Fix ready for your decision'
+    case 'decision.validated':
+      return e.data.outcome === 'accepted' ? 'Decision confirmed' : 'Decision not accepted'
+    default:
+      return e.kind.replaceAll('.', ' ')
   }
 }
 

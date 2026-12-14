@@ -15,10 +15,10 @@ const COLUMNS = [
   {
     title: 'Demo',
     links: [
-      ['Run the sample', '/run'],
+      ['Create an account', '/signup'],
+      ['Connect a store', '/connect'],
       ['Dashboard', '/dashboard'],
-      ['Sample store', '/sample-store'],
-      ['Approved facts', '/sample-store/approved'],
+      ['Documented cases', '/dashboard/cases'],
     ],
   },
   {

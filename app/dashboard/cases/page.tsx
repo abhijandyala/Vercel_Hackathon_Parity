@@ -1,16 +1,14 @@
-import { CaseList } from '@/components/dashboard/CaseList'
+import { CasesBrowser } from '@/components/dashboard/CasesBrowser'
 import { DashPage } from '@/components/dashboard/DashPage'
 import { DOCUMENTED_CASES } from '@/lib/dashboard/cases'
 
 export default function CasesPage() {
   return (
     <DashPage
-      band="Documented cases"
-      seed={9}
-      lead={`${DOCUMENTED_CASES.length} real cases where shoppers and AI agents got different answers.`}
-      rest="Each one is from a public source and links to it. None were checked by Parity, and none of these companies are Parity customers."
+      lead={`${DOCUMENTED_CASES.length} real cases.`}
+      rest="Shoppers and AI saw different things. None are Parity customers."
     >
-      <CaseList cases={DOCUMENTED_CASES} />
+      <CasesBrowser cases={DOCUMENTED_CASES} />
     </DashPage>
   )
 }

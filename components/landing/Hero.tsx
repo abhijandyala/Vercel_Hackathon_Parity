@@ -1,4 +1,4 @@
-import { ArrowRight, Snowflake, Store } from 'lucide-react'
+import { ArrowRight, Snowflake } from 'lucide-react'
 import Link from 'next/link'
 
 import { Headline } from './Headline'
@@ -55,13 +55,12 @@ export function Hero() {
             className="animate-fade-up mt-[34px] flex flex-wrap gap-[18px]"
             style={{ animationDelay: '0.65s', ['--rise' as string]: '7px' }}
           >
-            <Link href="/run" className="pill pill-secondary !text-[#333]">
-              Run the sample store
+            <Link href="/signup" className="pill pill-secondary !text-[#333]">
+              Check my store
               <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
-            <Link href="/signup" className="pill pill-secondary !text-[#333]">
-              <Store aria-hidden="true" className="h-4 w-4" />
-              Check my store
+            <Link href="/dashboard/cases" className="pill pill-secondary !text-[#333]">
+              See documented cases
             </Link>
           </div>
         </div>

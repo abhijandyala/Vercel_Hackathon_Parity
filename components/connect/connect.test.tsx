@@ -23,23 +23,7 @@ vi.mock('next/navigation', () => ({
 let reducedMotion = false
 
 beforeAll(() => {
-  // jsdom has no layout, observers or canvas; the pixel fields only need them to animate.
-  vi.stubGlobal(
-    'IntersectionObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }))
-  HTMLCanvasElement.prototype.getContext = () => null
   // Node 25 ships its own (file-less) localStorage that shadows jsdom's; use a plain in-memory one.
   const store = new Map<string, string>()
   vi.stubGlobal('localStorage', {
@@ -82,30 +66,38 @@ const connected = (platform: Connection['platform']): Connection => ({
 function startShopify(address = 'luma-botanics') {
   render(<ConnectFlow platformId="shopify" />)
   fireEvent.change(screen.getByLabelText('Store address'), { target: { value: address } })
-  fireEvent.click(screen.getByRole('button', { name: /Continue to Shopify/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
-test('the chooser shows all five platforms, each labeled as a demo connection', () => {
+test('the chooser shows all five platforms under one demo label', () => {
   render(<ConnectPage />)
-  expect(screen.getByRole('heading', { level: 1, name: /^Where does your store live\?/ }))
+  expect(screen.getByRole('heading', { level: 1, name: /^Connect your store\./ }))
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   for (const p of PLATFORMS) {
     expect(screen.getByRole('heading', { level: 2, name: p.name })).toBeDefined()
     expect(screen.getByRole('link', { name: new RegExp(`${p.name}$`) }).getAttribute('href')).toBe(
       `/connect/${p.id}`,
     )
   }
-  // One label beside the stepper, one on every card.
-  expect(screen.getAllByText('Demo connection')).toHaveLength(1 + PLATFORMS.length)
-  expect(screen.getAllByText('Limits')).toHaveLength(PLATFORMS.length)
+  // One label beside the stepper; the cards carry no chips and no reads or limits lists.
+  expect(screen.getAllByText('Demo connection')).toHaveLength(1)
+  expect(screen.queryByText('Products and variants')).toBeNull()
 })
 
 test('connecting Shopify walks review, hand-off and checklist, then saves a demo connection', () => {
   vi.useFakeTimers()
-  startShopify()
-  expect(screen.getByRole('heading', { level: 1, name: /Waiting for Shopify approval/ }))
+  render(<ConnectFlow platformId="shopify" />)
+  expect(screen.getByRole('heading', { level: 2, name: 'Parity reads' }))
+  expect(screen.getByText('Products and variants')).toBeDefined()
+  expect(screen.getByText('Places orders')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Store address'), { target: { value: 'luma-botanics' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(screen.getByRole('heading', { level: 1, name: /Waiting for Shopify/ }))
+  expect(screen.getByText(/Nothing opens Shopify in this demo/)).toBeDefined()
+  expect(screen.getByText('luma-botanics.myshopify.com')).toBeDefined()
   expect(getWorkspace().connections).toHaveLength(0)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Approve (demo)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(screen.getByRole('list', { name: 'Connection progress' })).toBeDefined()
   expect(getWorkspace().connections).toHaveLength(0)
 
@@ -121,8 +113,8 @@ test('connecting Shopify walks review, hand-off and checklist, then saves a demo
     demo: true,
   })
   expect(c?.expiresAt).toBeDefined()
-  expect(screen.getByRole('heading', { level: 1, name: /Shopify is connected/ }))
-  expect(screen.getByText('None')).toBeDefined()
+  expect(screen.getByRole('heading', { level: 1, name: /Shopify connected/ }))
+  expect(screen.getByText('luma-botanics.myshopify.com')).toBeDefined()
   expect(screen.getByRole('link', { name: /Continue to setup/ }).getAttribute('href')).toBe(
     '/setup',
   )
@@ -134,15 +126,15 @@ test('connecting Shopify walks review, hand-off and checklist, then saves a demo
 test('with reduced motion the connection completes without the animation', () => {
   reducedMotion = true
   startShopify('luma.myshopify.com')
-  fireEvent.click(screen.getByRole('button', { name: 'Approve (demo)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(getWorkspace().connections[0]?.status).toBe('connected')
-  expect(screen.getByRole('heading', { level: 1, name: /Shopify is connected/ }))
+  expect(screen.getByRole('heading', { level: 1, name: /Shopify connected/ }))
 })
 
 test('denying records a cancelled try and offers to try again', () => {
   startShopify()
-  fireEvent.click(screen.getByRole('button', { name: 'Deny (demo)' }))
-  expect(screen.getByRole('heading', { level: 2, name: /You cancelled the connection/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+  expect(screen.getByRole('heading', { level: 1, name: /Connection cancelled/ }))
   expect(getWorkspace().connections[0]?.status).toBe('cancelled')
 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -151,15 +143,15 @@ test('denying records a cancelled try and offers to try again', () => {
 
 test('a failed connection says Parity reports nothing about the store', () => {
   startShopify()
-  fireEvent.click(screen.getByRole('button', { name: 'Simulate a failed connection' }))
-  expect(screen.getByText(/reports nothing about this store/)).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate a failure' }))
+  expect(screen.getByText(/reports nothing about a store/)).toBeDefined()
   expect(getWorkspace().connections[0]?.status).toBe('failed')
 })
 
 test('a malformed address is caught before the hand-off', () => {
   render(<ConnectFlow platformId="github" />)
   fireEvent.change(screen.getByLabelText('Repository'), { target: { value: 'not a repo' } })
-  fireEvent.click(screen.getByRole('button', { name: /Continue to GitHub/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.getByText(/owner\/repo form/)).toBeDefined()
   expect(screen.getByLabelText('Repository').getAttribute('aria-invalid')).toBe('true')
 })
@@ -179,12 +171,21 @@ test('continue stays disabled until a store or public URL is connected', () => {
   )
 })
 
-test('a connected card can simulate expiry and then offers Reconnect', () => {
+test('a connected card shows the store name, and expiry turns it into Reconnect', () => {
   act(() => upsertConnection(connected('wix')))
-  render(<ConnectChooser />)
-  expect(screen.getByText('wix-store')).toBeDefined()
-  fireEvent.click(screen.getByRole('button', { name: 'Simulate an expired connection' }))
+  const chooser = render(<ConnectChooser />)
+  expect(screen.getByRole('link', { name: 'Manage Wix connection' }).textContent).toBe('wix-store')
+  expect(screen.queryByRole('link', { name: 'Connect Wix' })).toBeNull()
+  chooser.unmount()
+
+  const flow = render(<ConnectFlow platformId="wix" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Simulate expiry' }))
   expect(getWorkspace().connections[0]?.status).toBe('expired')
+  expect(screen.getByText(/Access to wix-store expired/)).toBeDefined()
+  flow.unmount()
+
+  render(<ConnectChooser />)
+  expect(screen.getByText('Expired')).toBeDefined()
   expect(screen.getByRole('link', { name: 'Reconnect Wix' }).getAttribute('href')).toBe(
     '/connect/wix',
   )
@@ -204,4 +205,9 @@ test('without an account the page points to sign up instead of redirecting', () 
   window.localStorage.clear()
   render(<ConnectChooser />)
   expect(screen.getByRole('link', { name: 'Go to sign up' }).getAttribute('href')).toBe('/signup')
+})
+
+test('"Skip for now" goes straight to the dashboard', () => {
+  render(<ConnectChooser />)
+  expect(screen.getByRole('link', { name: 'Skip for now' }).getAttribute('href')).toBe('/dashboard')
 })

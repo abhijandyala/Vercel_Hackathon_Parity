@@ -53,12 +53,17 @@ function hasParent(events: readonly ParityEvent[], e: ParityEvent): boolean {
       )
     case 'retest.checked':
     case 'decision.recorded':
+    case 'review.requested':
+    case 'decision.validated':
       return events.some(
         (p) =>
           p.kind === 'preview.ready' &&
           p.data.preview_revision === e.data.preview_revision &&
           p.data.attempt === e.data.attempt,
       )
+    default:
+      // Person 3's bookkeeping notes need no parent.
+      return true
   }
 }
 

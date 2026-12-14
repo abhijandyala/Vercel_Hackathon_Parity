@@ -98,9 +98,15 @@ test('a signed-in browser sees who it is instead of the form', () => {
   expect(push).toHaveBeenCalledWith('/connect')
 })
 
-test('"Try without an account" works from sign in too', () => {
+test('"Use the demo account" signs in as the ready-made demo merchant', () => {
   render(<SignInPage />)
-  fireEvent.click(screen.getByRole('button', { name: 'Try without an account' }))
-  expect(getWorkspace().account?.kind).toBe('guest')
+  fireEvent.click(screen.getByRole('button', { name: 'Use the demo account' }))
+
+  expect(getWorkspace().account).toMatchObject({
+    kind: 'demo',
+    name: 'Demo Merchant',
+    email: 'demo@parity.test',
+    storeName: 'Northwind Goods',
+  })
   expect(push).toHaveBeenCalledWith('/connect')
 })

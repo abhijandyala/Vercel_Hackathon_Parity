@@ -26,14 +26,8 @@ async function Flow({ params }: { params: PageProps<'/connect/[platform]'>['para
 /** Same frame as the flow, so nothing jumps when the platform streams in. */
 function Fallback() {
   return (
-    <OnboardingShell
-      step="connect"
-      demo
-      band="Connect"
-      lead="Connecting your store."
-      rest="Loading the platform…"
-    >
-      <div className="h-[420px] animate-pulse rounded-[24px] border border-line bg-white motion-reduce:animate-none" />
+    <OnboardingShell step="connect" demo lead="Connect your store." rest="Loading…">
+      <div className="h-[240px] animate-pulse rounded-[10px] border border-line bg-white motion-reduce:animate-none" />
     </OnboardingShell>
   )
 }

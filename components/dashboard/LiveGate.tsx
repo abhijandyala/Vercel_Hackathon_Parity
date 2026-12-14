@@ -19,3 +19,13 @@ export function LiveGate({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>
 }
+
+/** The opposite of LiveGate: content for while there are no live results (explainers, cases). */
+export function WhenNotLive({ children }: { children: React.ReactNode }) {
+  const { state, status } = useDashboard()
+  if (status !== 'unavailable' && state.events.length > 0) {
+    return null
+  }
+
+  return <>{children}</>
+}
