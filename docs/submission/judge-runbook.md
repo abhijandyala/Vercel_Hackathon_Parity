@@ -17,6 +17,9 @@ fictional sample store, so no login, real orders or payments are involved.
 
 Open `<TRACE_URL>`.
 
+Full rehearsal through the real independent verifier (passed end to end on 2026-12-13, 23:31–23:36
+UTC): https://parity-remediation.vercel.app/case/TEST-06. It shows the same event order.
+
 Expected: one case, LUMA-01, with events in this order:
 
 1. `issue.opened` (Person 2's checker)
@@ -37,8 +40,11 @@ Expected:
   (`isHolidayEligible`, `holidayDiscountCents` from `lib/store/pricing.ts`).
 - No changes to tests, `lib/store/policy.ts` or prices.
 - The PR is **open, not merged**, and labeled "approved for release review" once Sarah has decided.
-- Review comments from `@droid review` (a second Droid). These count as self-checks, not the
-  verdict.
+- A comment from `@droid review` (a second Droid). This counts as a self-check, not the verdict.
+  On earlier PRs it stopped with "Droid couldn't finish this review".
+- A comment from the chained Factory Automation "Agent-readiness check (Is Agentic)", which runs when
+  the repair run ends and posts Is Agentic scores for B1 (before) and the PR preview (after).
+  The fix touches only pricing, so expect "no agent-readiness regression", not a higher score.
 - Pin-test CI may show red on purpose: Person 1's B1 tests describe the defect, and the Droid may not
   edit them.
 
