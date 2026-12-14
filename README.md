@@ -22,6 +22,12 @@
   <a href="#try-it"><b>Try it</b></a>
 </p>
 
+# Parity
+
+**Your customer pays $31.99. The AI shopping agent is quoted $39.99.** Parity finds price gaps between what people and AI agents are offered, has a Factory Droid fix the code in an isolated Vercel preview, has a separate verifier retest the fix, and leaves the release decision to the merchant. Production never changes on its own.
+
+Built at Sleigh the Backlog (Vercel × Factory) on December 13, 2026, with **Vercel** (Board, Workflow, Preview Deployments, Blob, AI Gateway) and **Factory** (Automations, Environments, Droids with hooks, a chained Automation and a Workstream started by API).
+
 ## The problem
 
 AI shopping assistants don't click through a storefront. They read the store's catalog and call its quote and cart APIs. Those machine-facing paths can be built and cached separately from the pages people see, so the two can disagree.
@@ -49,7 +55,7 @@ Parity tests whether a person and an AI agent get the same offer. When they don'
 
 ## Measured results
 
-<p align="center"><img src="docs/readme/stats.png" alt="4 min 14 s from request to verified fix, 8 s to find the gap, a 1-file Factory fix, 0 production changes" width="100%"></p>
+<p align="center"><img src="docs/readme/stats.png" alt="Results panel for case LUMA-01: 4 min 14 s from request to an independently verified fix; 8 s to find the $8 gap; a 1-file, +6/−1 Factory fix 1 min 59 s after dispatch; 0 production changes; 5 s to reject a discount-everyone patch; 60/60 probe cases; 3 Workstream PRs in under 90 s; Is Agentic 55 → 55 with no regression" width="100%"></p>
 
 Unless a row says otherwise, the numbers come from the event log of case **LUMA-01** on December 14, 2026, 00:46:52 to 00:51:28 UTC ([`GET /api/cases/LUMA-01/events`](https://parity-remediation.vercel.app/api/cases/LUMA-01/events)).
 
@@ -72,11 +78,25 @@ These are price gaps as observed in a sample store. **Sales impact is not measur
 
 ## How it works
 
-<p align="center"><img src="docs/readme/loop.png" alt="Nine steps across Sarah, the verifier, Vercel and Factory, with timings from LUMA-01" width="100%"></p>
+<p align="center"><img src="docs/readme/loop.png" alt="The nine-step loop with LUMA-01 timings: 1 Sarah runs the check (0 s); 2 the verifier compares browser $31.99 and agent $39.99 (+8 s); 3 a Vercel Board task opens (+9 s); 4 Vercel Workflow claims it once (+13 s); 5 a Factory Droid repairs one file and opens draft PR #15 (+2:46); 6 the deterministic scope gate passes; 7 the Vercel preview is ready (+4:10); 8 the verifier retests both paths with a returning-shopper control (+4:14); 9 Sarah approves release review (+4:36). A P0 candidate that failed the control sent the loop back for a new attempt, and a chained Factory Automation ran an Is Agentic check when the repair run ended." width="100%"></p>
 
 Three services share one contract of versioned messages. Each message type has exactly one writer: the merchant app writes the request and the decision, the verifier writes findings and retests, and the repair service writes claims and previews. No service grades its own work.
 
-<p align="center"><img src="docs/readme/timeline.png" alt="Timeline of the LUMA-01 run: 4 min 14 s to a verified fix" width="100%"></p>
+<p align="center"><img src="docs/readme/timeline.png" alt="Timeline of the LUMA-01 run by lane; the same events are listed in the table below the image" width="100%"></p>
+
+| Time (from the request) | Who | Event |
+|---|---|---|
+| 0 s | Merchant app | Sarah requests the check (`run.requested`) |
+| 8 s | Verifier | Browser $31.99 vs agent $39.99: check fails, `missing_promotion` (`run.checked`) |
+| 9 s | Verifier | Vercel Board task opened (`issue.opened`) |
+| 13 s | Repair service | Task claimed, attempt A1 (`repair.claimed`) |
+| 41 s | Repair service | Preview of the team-seeded P0 candidate ready (`preview.ready`) |
+| 45 s | Verifier | P0 rejected: the returning shopper got $8 off, `overbroad_promotion` (`retest.checked`) |
+| 47 s | Repair service | Attempt A2 claimed and sent to the Factory Automation (`repair.claimed`) |
+| 2 min 46 s | Factory | Droid opens draft PR #15 (1 file, +6 / −1) |
+| 4 min 10 s | Repair service | Scope gate passed, Vercel preview P1 built and preflighted (`preview.ready`) |
+| 4 min 14 s | Verifier | P1 passes on both paths, including the control (`retest.checked`, `verified_for_tested_scope`) |
+| 4 min 36 s | Merchant app | Sarah approves release review for P1; the repair service validates it (`decision.recorded`, `decision.validated`) |
 
 <details><summary>The same loop as a text diagram</summary>
 
@@ -96,12 +116,12 @@ flowchart LR
 
 </details>
 
-<p align="center"><img src="docs/readme/trace-luma-01.png" alt="Repair trace for LUMA-01: scope gate passed, independent retest passed, production deployment unchanged" width="88%"></p>
+<p align="center"><img src="docs/readme/trace-luma-01.png" alt="Screenshot of the public repair trace for LUMA-01: what Factory changed passed the scope gate, the independent verifier passed preview P1 on both shopper paths with the returning-shopper control passing, and the production deployment was the same before and after" width="88%"></p>
 <p align="center"><sub>The public repair trace for LUMA-01, with the evidence for each step: the PR, the Factory session and the preview.</sub></p>
 
 ### Why the result can be trusted
 
-<p align="center"><img src="docs/readme/gates.png" alt="Six gates: the seeded P0 passes the scope gate and preflight and is rejected by the independent retest; Factory's P1 passes all six" width="100%"></p>
+<p align="center"><img src="docs/readme/gates.png" alt="Six gates between a patch and Sarah: edit hooks, Stop hook, scope gate, preflight, retest with control, human decision. The team-seeded P0 skips the two Droid gates, passes the scope gate and preflight, and is rejected at the retest because a returning shopper was quoted $31.99 instead of $39.99. Factory's P1 passes all six." width="100%"></p>
 
 The easiest way to make the failing test pass is to give **everyone** $8 off. Parity is built to catch that.
 
@@ -116,12 +136,12 @@ The easiest way to make the failing test pass is to give **everyone** $8 off. Pa
 
 The overbroad candidate **P0** was written by the team, not by the Droid, to prove that gate 5 works. It touches only the allowed file and hard-codes nothing, so it passes gates 3 and 4 by design. The verifier rejected it because the returning shopper was quoted $31.99. Factory's **P1** passed all six gates.
 
-<p align="center"><img src="docs/readme/factory-pr-diff.png" alt="PR #15: one file changed; the agent quote now uses the cart's isHolidayEligible and holidayDiscountCents functions" width="88%"></p>
+<p align="center"><img src="docs/readme/factory-pr-diff.png" alt="Screenshot of PR #15, one file changed (lib/store/agent-quote.ts, +6/−1): the agent quote passed a hard-coded 0 discount to quoteLine and now computes isHolidayEligible(req.shopper) ? holidayDiscountCents(merchandise) : 0, the same functions the cart uses" width="88%"></p>
 <p align="center"><sub>The whole Factory fix. The agent quote passed a hard-coded <code>0</code> discount. It now uses the same eligibility and discount functions as the cart.</sub></p>
 
 ## How we used Factory
 
-<p align="center"><img src="docs/readme/factory.png" alt="Factory automation chain for one finding, and an API-started Workstream that runs three agents in parallel" width="100%"></p>
+<p align="center"><img src="docs/readme/factory.png" alt="Factory usage. Left: the repair service posts a finding to a Webhook Automation, which starts a Droid in the parity-luma-b1 Environment with AGENTS.md, a skill and hooks; it opens draft PR #15, and a chained Automation runs Is Agentic when the run ends (55 → 55). Right: a batch posted to /api/batches calls Factory's Sessions API, a Workstream orchestrator starts three agents in parallel (discount, shipping, gift), and they open PRs #3, #1 and #2 at 00:43:05, 00:43:02 and 00:43:03 UTC, under 90 s after the call" width="100%"></p>
 
 | Factory feature | What it does in Parity | Evidence |
 |---|---|---|
@@ -174,7 +194,7 @@ Expected result (amounts in cents):
 
 Then open the [repair trace](https://parity-remediation.vercel.app/case/LUMA-01) to follow the finding, the claim, the rejected candidate, Factory's fix, the retest and Sarah's decision.
 
-<p align="center"><img src="docs/readme/store-luma.png" alt="Luma Botanics sample store at revision P1" width="80%"></p>
+<p align="center"><img src="docs/readme/store-luma.png" alt="Screenshot of the Luma Botanics sample store at revision P1, labeled SAMPLE, with the holiday offer banner and the 100 ml moisturizer at $39.99 before the discount" width="80%"></p>
 
 ## Repository
 
