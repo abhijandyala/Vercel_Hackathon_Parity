@@ -1,11 +1,11 @@
-<!-- Placeholders still to fill: <LUMA_TASK_ID>, <LUMA_PR_URL>, <P1_PREVIEW_URL>, <TIMESTAMP_*>, <VERIFY_RESULT> -->
+<!-- Placeholders still to fill: <TIMESTAMP_*>, <VERIFY_RESULT> -->
 # Person 3: Factory repairs & integrations (submission section)
 
 ## What Person 3 built today
 The remediation service: when Person 2's verifier proves that the AI shopping assistant gets a different price than the cart, Person 3's service claims the Vercel Board task, has a Factory Droid repair the code in an isolated copy, publishes an immutable preview of the fix, hands it back to Person 2 for an independent retest, and records Sarah's decision. Production never changes.
 
 - **Service (Vercel, Next.js 16 + Workflow SDK):** https://parity-remediation.vercel.app
-- **Public repair trace for judges:** https://parity-remediation.vercel.app/case/LUMA-01
+- **Public repair trace for judges:** https://parity-remediation.vercel.app/case/LUMA-01 (live run 2026-12-14 00:46–00:51 UTC: verifier found the B1 bug → seeded P0 failed the returning-shopper control → Factory Droid opened PR #15 → P1 passed both shoppers on both paths → Sarah's approval accepted, production unchanged; Board task `msg_c460649d-5bec-43aa-a358-a7e56f1f679d_1` on channel `parity-live`)
 - **Full rehearsal through the real independent verifier:** https://parity-remediation.vercel.app/case/TEST-06 (passed end to end on 2026-12-13, 23:31–23:36 UTC; details below)
 - **Isolated editable copy of the store (fork):** https://github.com/cibarbia05/parity-luma-repairs. Branch `b1` = Person 1's frozen baseline (tag `sample-store-B1`) plus the Factory harness. Nothing else changed.
 - **Baseline B1, the live store (production, untouched):** https://parity-luma-repairs-53uji4yj8-abhijandyalas-projects.vercel.app. Its agent quote still says $39.99 for a new shopper.
@@ -66,6 +66,6 @@ Built today: the remediation service, Factory harness, Automations (repair and c
 - The hosted verifier runs Person 2's code plus two reliability fixes proposed in https://github.com/abhijandyala/xxhhxx/pull/3 (a 10 s timeout and one retry on store and event requests). That PR is open, not merged yet. We added the fixes because this laptop's network intermittently drops responses from Vercel.
 
 ## Challenge entries
-**Best use of Vercel Board.** At `<TIMESTAMP_BOARD_CLAIM>` the remediation service claims Person 2's task. At `<TIMESTAMP_BOARD_RETEST>` the independent retest lands in the same thread, and at `<TIMESTAMP_BOARD_DECISION>` the decision. The owner can inspect it with `vercel board read <LUMA_TASK_ID> --json` or the public trace page.
+**Best use of Vercel Board.** At `<TIMESTAMP_BOARD_CLAIM>` the remediation service claims Person 2's task. At `<TIMESTAMP_BOARD_RETEST>` the independent retest lands in the same thread, and at `<TIMESTAMP_BOARD_DECISION>` the decision. The owner can inspect it with `vercel board read msg_c460649d-5bec-43aa-a358-a7e56f1f679d_1 --json` or the public trace page.
 
-**Best use of Factory Primitives.** At `<TIMESTAMP_FACTORY_RUN>` a webhook Automation starts a Droid in a Factory Environment that opens a one-file PR (`<LUMA_PR_URL>`). At `<TIMESTAMP_CONTROL_REJECTS_P0>` the independent control rejects the overbroad candidate and passes the Factory fix. When the repair run ends, a chained Automation runs the Is Agentic before/after check on the preview. A Workstream splits a second store's three defects across parallel agents. Hooks and a reviewer droid back up the result.
+**Best use of Factory Primitives.** At `<TIMESTAMP_FACTORY_RUN>` a webhook Automation starts a Droid in a Factory Environment that opens a one-file PR (`https://github.com/cibarbia05/parity-luma-repairs/pull/15, Factory session `4d6e14c9-7ac9-4bb5-a931-41f35719bdd3``). At `<TIMESTAMP_CONTROL_REJECTS_P0>` the independent control rejects the overbroad candidate and passes the Factory fix. When the repair run ends, a chained Automation runs the Is Agentic before/after check on the preview. A Workstream splits a second store's three defects across parallel agents. Hooks and a reviewer droid back up the result.
