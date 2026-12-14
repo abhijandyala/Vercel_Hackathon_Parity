@@ -24,15 +24,11 @@ export const AUDIENCES: { value: OfferRule['appliesTo']; label: string }[] = [
 ]
 
 export const COHORTS: { value: Setup['cohorts'][number]; label: string; note: string }[] = [
-  {
-    value: 'new',
-    label: 'New customers',
-    note: 'First-time shoppers. Usually the ones a welcome offer is for.',
-  },
+  { value: 'new', label: 'New customers', note: 'Who welcome offers are for.' },
   {
     value: 'returning',
     label: 'Returning customers',
-    note: 'The control. Catches a fix that hands the new-customer discount to everyone.',
+    note: 'The control for new-customer offers.',
   },
 ]
 

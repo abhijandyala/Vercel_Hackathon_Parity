@@ -1,0 +1,86 @@
+PARITY DEMO SCRIPT
+(About 527 words, 3:05 at a lively pace. Drop the (optional) lines to land under 3:00.)
+
+SPEAKER A: THE STORY (0:00 to 0:45)
+
+It's twelve days until Christmas morning.
+My friend has wanted one puffer jacket for months.
+So I skip the tabs and just ask an AI.
+(optional) It finds the jacket and tells me the price.
+But is that the same price on the website?
+
+Vercel warns about this in its own words:
+"Your product page, your feed, and your checkout API will eventually disagree about price."
+
+It has already happened to some big names.
+Vercel's own demo store showed AI agents different products.
+One AI quoted a Best Buy mixer far too low.
+
+Now meet Sarah, who runs a small online store.
+(optional) December is the busiest month of her whole year.
+Her holiday deal works fine on her own website.
+But AI shoppers never get that lower price.
+She can't see it, and she has no engineer.
+No one makes sure people and AI pay the same.
+
+SPEAKER B: THE PRODUCT (0:45 to 1:30)
+
+So we built Parity to fix exactly that.
+When AI pays more, it fixes the bug and proves it.
+
+The Overview tells Sarah if AI agents pay more.
+"Needs you" shows her the one thing to do next.
+
+Price checks shows every test on her store.
+December fourth had nine prices that did not match.
+One click shows her the product and the AI.
+
+Every fix is tried on a copy of her store.
+The first try gave the discount to everyone.
+Our retest caught it, so it never shipped.
+The second try passed, and Sarah approved it herself.
+
+The AI agents tab asks ChatGPT, Claude, and Gemini.
+It shows if they mention her, at the right price.
+
+SPEAKER C: HOW IT WORKS (1:30 to 3:00)
+
+Here's how it works behind the scenes.
+We built three parts that work like a relay team.
+
+First, our checker looks at her store twice.
+A real browser shops it, just like a person would.
+Then Claude shops it too, through Vercel's AI Gateway.
+Plain rules compare both prices to the right one.
+If they differ, it opens a task on Vercel Board.
+That is our best use of Vercel Board.
+Each bug gets one task, and every step lands there.
+
+Then a Vercel Workflow hands the task to Factory.
+That is our best use of Factory primitives.
+A Factory automation starts a Droid by itself.
+The Droid works inside a fresh, throwaway environment.
+It follows our agent rules and a repair skill.
+Hooks only let it edit the one pricing file.
+Two more droids then review the change.
+Droid Shield keeps passwords out of the code.
+Every step is saved in Vercel Blob.
+
+Each fix gets its own Vercel preview link.
+Our checker shops that preview all over again.
+The AI that wrote the fix never grades itself.
+Next, a chained automation runs Vercel's Is Agentic scan.
+It makes sure the fix did not hurt AI shoppers.
+(optional) For bigger jobs, we open a Factory workstream instead.
+(optional) Three agents each fix a different bug at once.
+Our dashboard, on Next.js and Vercel, makes it all plain.
+
+Big companies get a safety net for AI shoppers.
+For Sarah, it's the engineer she never had.
+And my friend gets her jacket at the right price.
+
+Parity. The same deal for every shopper, human or AI.
+
+NOTES
+- Confirm with Person 3 that the chained Is Agentic automation and the Factory workstream actually ran. If one didn't, cut its lines.
+- Submission timestamps: "best use of Vercel Board" is about 1:55, "best use of Factory primitives" about 2:10. Check them against the final cut.

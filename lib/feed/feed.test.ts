@@ -4,7 +4,7 @@ import { emptyCase, reduceAll, reduceCase } from '@/lib/case/reducer'
 import { currentRequest, runById } from '@/lib/case/selectors'
 import { LUMA_01_CASE_ID, LUMA_01_EVENTS, sampleEvent } from '@/fixtures/luma-01'
 
-import { FeedUnavailableError, createFixtureFeed, createLiveFeedStub } from './feed'
+import { FeedUnavailableError, createFixtureFeed, createLiveFeed, createLiveFeedStub } from './feed'
 import { buildDecisionRecorded, buildRunRequested } from './outbound'
 
 const requestData = (sampleEvent(1) as { data: Parameters<typeof buildRunRequested>[0]['data'] })
@@ -133,5 +133,69 @@ describe('live feed stub', () => {
     expect(feed.provenance()).toEqual({ kind: 'unavailable' })
     await expect(feed.snapshot()).rejects.toBeInstanceOf(FeedUnavailableError)
     expect(await feed.send(sampleEvent(10) as never)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+})
+
+describe('createLiveFeed', () => {
+  const runRequested = buildRunRequested({
+    caseId: 'LUMA-01',
+    runId: 'R1',
+    idempotencyKey: 'k',
+    data: {
+      store_ref: 'sample:luma',
+      scenario: 'holiday_offer',
+      variant: 'LUMA-100',
+      market: 'US',
+      currency: 'USD',
+      quantity: 1,
+      cohort: ['new'],
+      target_revision: 'B1',
+      permission_ref: 'sample:test-only',
+      snapshot: 'HOLIDAY-1',
+    },
+  })
+
+  test('reports unavailable when the deployment has no live case', async () => {
+    const fetchImpl = vi.fn(async () => Response.json({ configured: false }, { status: 503 }))
+    const feed = createLiveFeed({ fetchImpl: fetchImpl as unknown as typeof fetch })
+    const statuses: string[] = []
+    const stop = feed.subscribe(
+      () => {},
+      (s) => statuses.push(s),
+    )
+    await vi.waitFor(() => expect(statuses.at(-1)).toBe('unavailable'))
+    expect(feed.provenance()).toEqual({ kind: 'unavailable' })
+    stop()
+  })
+
+  test('delivers polled events, labels them live, and posts what we send', async () => {
+    const posted: unknown[] = []
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)))
+        return Response.json({ ok: true })
+      }
+      return Response.json({ configured: true, events: [runRequested] })
+    })
+    const feed = createLiveFeed({ fetchImpl: fetchImpl as unknown as typeof fetch, intervalMs: 50 })
+    const got: unknown[] = []
+    const stop = feed.subscribe((m) => got.push(m))
+    await vi.waitFor(() => expect(got).toContainEqual(runRequested))
+    expect(feed.status()).toBe('connected')
+    expect(feed.provenance()).toEqual({ kind: 'live' })
+
+    expect(await feed.send(runRequested)).toEqual({ ok: true, event_id: runRequested.event_id })
+    expect(posted).toEqual([runRequested])
+    stop()
+  })
+
+  test('a refused send is reported, not shown', async () => {
+    const fetchImpl = vi.fn(async (_u: string | URL | Request, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ ok: false, reason: 'not_delivered' }, { status: 502 })
+        : Response.json({ configured: true, events: [] }),
+    )
+    const feed = createLiveFeed({ fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(await feed.send(runRequested)).toEqual({ ok: false, reason: 'not_delivered' })
   })
 })

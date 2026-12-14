@@ -24,28 +24,39 @@ export function useAccountGate() {
   }
 }
 
-/** "Try without an account": a guest workspace, then the same flow as everyone else. */
-export function GuestButton({ onLeave }: { onLeave?: () => void }) {
+/** The one-click demo account: a ready-made merchant, then the same flow as everyone else. */
+export const DEMO_ACCOUNT = {
+  name: 'Demo Merchant',
+  email: 'demo@parity.test',
+  storeName: 'Northwind Goods',
+} as const
+
+export function DemoAccountButton({ onLeave }: { onLeave?: () => void }) {
   const router = useRouter()
 
   return (
     <button
       type="button"
-      className="pill pill-sm pill-secondary"
+      className="pill pill-secondary w-full justify-center !rounded-[6px]"
       onClick={() => {
         onLeave?.()
-        setAccount({
-          kind: 'guest',
-          name: 'Guest',
-          email: '',
-          storeName: 'Demo store',
-          createdAt: new Date().toISOString(),
-        })
+        setAccount({ kind: 'demo', ...DEMO_ACCOUNT, createdAt: new Date().toISOString() })
         router.push('/connect')
       }}
     >
-      Try without an account
+      Use the demo account
     </button>
+  )
+}
+
+/** "or" between the demo button and the form. */
+export function OrDivider() {
+  return (
+    <div className="flex items-center gap-3 text-[12px] font-medium tracking-[0.08em] text-ink-faint uppercase">
+      <span className="h-px flex-1 bg-black/[0.07]" />
+      or
+      <span className="h-px flex-1 bg-black/[0.07]" />
+    </div>
   )
 }
 
@@ -60,7 +71,7 @@ export function SignedInNotice() {
   const who = account.kind === 'guest' ? 'a guest' : account.name
 
   return (
-    <section aria-labelledby="signed-in-title" className={`${CARD} max-w-[560px]`}>
+    <section aria-labelledby="signed-in-title" className={CARD}>
       <div className="flex items-center gap-4">
         <span
           aria-hidden="true"

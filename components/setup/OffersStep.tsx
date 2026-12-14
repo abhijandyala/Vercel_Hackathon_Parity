@@ -4,8 +4,8 @@ import { Plus, Trash2 } from 'lucide-react'
 
 import type { OfferRule } from '@/lib/onboarding/workspace'
 
-import { AUDIENCES, describeOffer, newOffer } from './options'
-import { CARD, Chip, INPUT } from './ui'
+import { AUDIENCES, newOffer } from './options'
+import { CARD, INPUT } from './ui'
 
 function OfferCard({
   rule,
@@ -22,32 +22,35 @@ function OfferCard({
   const id = `offer-${rule.id}`
 
   return (
-    <li className="flex flex-col gap-4 rounded-[18px] border border-black/[0.06] bg-white p-5">
+    <li className="flex flex-col gap-4 rounded-[8px] border border-black/[0.06] bg-white p-4">
       <div className="flex items-center justify-between gap-3">
-        <Chip>Offer {n}</Chip>
+        <span className="text-[14px] font-medium text-ink">Offer {n}</span>
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remove offer ${n}`}
-          className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] text-ink-muted transition-colors hover:bg-[#f3f3f3] hover:text-ink"
+          className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-ink-muted transition-colors hover:bg-[#f3f3f3] hover:text-ink"
         >
           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
           Remove
         </button>
       </div>
 
-      <label htmlFor={`${id}-label`} className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink-soft">In plain words</span>
-        <input
-          id={`${id}-label`}
-          value={rule.label}
-          onChange={(e) => onChange({ ...rule, label: e.target.value })}
-          placeholder="e.g. Free shipping on every order"
-          className={INPUT}
-        />
-      </label>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,220px)_120px_auto] sm:items-end xl:grid-cols-[minmax(240px,560px)_200px_120px_auto]">
+        <label
+          htmlFor={`${id}-label`}
+          className="flex flex-col gap-1.5 sm:col-span-3 sm:max-w-[600px] xl:col-span-1 xl:max-w-none"
+        >
+          <span className="text-[13px] font-medium text-ink-soft">Description</span>
+          <input
+            id={`${id}-label`}
+            value={rule.label}
+            onChange={(e) => onChange({ ...rule, label: e.target.value })}
+            placeholder="Free shipping on every order"
+            className={INPUT}
+          />
+        </label>
 
-      <div className="grid gap-4 sm:grid-cols-[1fr_140px_auto] sm:items-end">
         <label htmlFor={`${id}-who`} className="flex flex-col gap-1.5">
           <span className="text-[13px] font-medium text-ink-soft">Who gets it</span>
           <select
@@ -114,11 +117,6 @@ function OfferCard({
           </span>
         </div>
       </div>
-
-      <p className="flex flex-wrap items-center gap-2 border-t border-[#eeeeee] pt-3 text-[13px] text-ink-muted">
-        <span className="font-mono text-[11px] tracking-[0.06em] uppercase">Should be</span>
-        <span className="text-ink-soft">{describeOffer(rule)}</span>
-      </p>
     </li>
   )
 }
@@ -132,16 +130,10 @@ export function OffersStep({
   onChange: (offers: OfferRule[]) => void
 }) {
   return (
-    <div className={`flex flex-col gap-5 p-6 sm:p-8 ${CARD}`}>
-      <p className="text-[15px] leading-[22px] text-ink-muted">
-        This is the <span className="font-medium text-ink">&ldquo;should be&rdquo;</span> price:
-        every check measures what the website shopper and the AI agent actually got against these
-        rules.
-      </p>
-
+    <div className={`flex flex-col gap-4 p-5 sm:p-6 ${CARD}`}>
       {offers.length === 0 ? (
-        <p className="rounded-[18px] border border-dashed border-[#d9d9d9] px-4 py-6 text-center text-[14px] text-ink-muted">
-          No offers yet. Add the one your customers should see.
+        <p className="rounded-[8px] border border-dashed border-[#d9d9d9] px-4 py-6 text-center text-[14px] text-ink-muted">
+          No offers yet.
         </p>
       ) : (
         <ol className="flex flex-col gap-4">

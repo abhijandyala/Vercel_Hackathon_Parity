@@ -1,37 +1,62 @@
 'use client'
 
-import { MoneyCell } from '@/components/MoneyCell'
+import { ArrowRight } from 'lucide-react'
+
 import { StatusPill } from '@/components/StatusPill'
 import { cohorts, type CohortPoint } from '@/lib/dashboard/selectors'
 import { beforeAfter } from '@/lib/dashboard/views'
 import { formatCents } from '@/lib/design/status'
 
+import { cohortName, cohortVerdict } from './checks/labels'
 import { useDashboard } from './DashboardProvider'
+import { Tile } from './ui/Tile'
 
-const ROWS: { key: keyof CohortPoint; label: string }[] = [
-  { key: 'expected_cents', label: 'Should be' },
-  { key: 'browser_cents', label: 'Website' },
+const PATHS: { key: 'agent_cents' | 'browser_cents'; label: string }[] = [
   { key: 'agent_cents', label: 'AI agent' },
+  { key: 'browser_cents', label: 'Your website' },
 ]
 
-function Delta({ before, after }: { before?: number; after?: number }) {
-  if (before === undefined || after === undefined) {
-    return <span className="text-ink-muted">–</span>
-  }
-  const d = after - before
-  if (d === 0) {
-    return <span className="text-[12px] text-ink-muted">No change</span>
-  }
+const money = (cents?: number) => (cents === undefined ? '–' : formatCents(cents))
+
+/** One price, before → after when the fix changed it, with the change underneath. */
+function PriceCell({
+  before,
+  after,
+  retested,
+}: {
+  before?: number
+  after?: number
+  retested: boolean
+}) {
+  const now = retested ? after : before
+  const changed = after !== undefined && before !== undefined && after !== before
+  const d = changed ? after - before : 0
 
   return (
-    <span className="font-mono text-[12.5px] font-medium tabular-nums text-ink">
-      {d > 0 ? '+' : '−'}
-      {formatCents(Math.abs(d))}
-    </span>
+    <td className="px-3 py-2.5 align-top">
+      <span className="flex flex-col gap-0.5">
+        <span className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums">
+          {changed && (
+            <>
+              <span className="text-ink-muted line-through">{money(before)}</span>
+              <ArrowRight aria-hidden className="h-3 w-3 text-ink-faint" />
+            </>
+          )}
+          <span className={changed ? 'font-medium text-accent' : 'text-ink'}>{money(now)}</span>
+        </span>
+        {after !== undefined && before !== undefined && (
+          <span
+            className={`text-[12px] tabular-nums ${changed ? 'text-accent' : 'text-ink-muted'}`}
+          >
+            {changed ? `${d > 0 ? '+' : '−'}${formatCents(Math.abs(d))}` : 'No change'}
+          </span>
+        )}
+      </span>
+    </td>
   )
 }
 
-/** The baseline check against the newest retest, per customer group, with the change. */
+/** Per customer group, one row: each price before the fix and after it, and whether it matches. */
 export function BeforeAfter() {
   const { state } = useDashboard()
   const { before, after } = beforeAfter(state)
@@ -42,90 +67,62 @@ export function BeforeAfter() {
   }
 
   return (
-    <section aria-labelledby="before-after" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2
-          id="before-after"
-          className="text-[13px] font-semibold tracking-[0.14em] text-ink-muted uppercase"
-        >
-          Before / after
-        </h2>
-        <span className="text-[12px] text-ink-muted">
-          Baseline <span className="font-mono">{before.revision}</span> against{' '}
-          {after ? (
-            <>
-              the newest retest, <span className="font-mono">{after.revision}</span>
-            </>
-          ) : (
-            'a retest that has not run yet'
-          )}
-        </span>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {names.map((cohort) => (
-          <div
-            key={cohort}
-            className="overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,.03),0_18px_44px_rgba(0,0,0,.07)]"
-          >
-            <table className="w-full border-collapse text-left text-[14px]">
-              <caption className="border-b border-[#ececec] px-5 py-3 text-left text-[14px] font-medium text-ink">
-                {cohort.charAt(0).toUpperCase() + cohort.slice(1)} customers
-              </caption>
-              <thead>
-                <tr className="text-[11px] tracking-[0.06em] text-ink-muted uppercase">
-                  <th scope="col" className="px-5 py-2 font-medium">
-                    <span className="sr-only">Path</span>
+    <Tile
+      title="Before and after"
+      info="What each customer group pays through an AI agent and on your website, before the fix and after it was tested on a copy of your store."
+    >
+      <div className="-mx-5 overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse text-left text-[13px]">
+          <thead>
+            <tr className="border-y border-black/[0.06] text-[12px] text-ink-muted">
+              <th scope="col" className="py-2 pr-3 pl-5 font-normal">
+                Customer group
+              </th>
+              {PATHS.map((p) => (
+                <th key={p.key} scope="col" className="px-3 py-2 font-normal">
+                  {p.label}
+                </th>
+              ))}
+              <th scope="col" className="px-3 py-2 font-normal">
+                Should be
+              </th>
+              <th scope="col" className="py-2 pr-5 pl-3 font-normal">
+                Result
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {names.map((cohort) => {
+              const b: CohortPoint | undefined = before.cohorts[cohort]
+              const a: CohortPoint | undefined = after?.cohorts[cohort]
+              return (
+                <tr key={cohort} className="border-b border-black/[0.06] last:border-b-0">
+                  <th
+                    scope="row"
+                    className="py-2.5 pr-3 pl-5 align-top text-[13.5px] font-medium text-ink"
+                  >
+                    {cohortName(cohort)}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    <span className="block">Before</span>
-                    <span className="font-mono normal-case">{before.revision}</span>
-                  </th>
-                  <th scope="col" className="bg-[#f6fbf7] px-3 py-2 text-right font-medium">
-                    <span className="block">After</span>
-                    <span className="font-mono normal-case">{after?.revision ?? '—'}</span>
-                  </th>
-                  <th scope="col" className="px-5 py-2 text-right font-medium">
-                    Change
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {ROWS.map((r) => (
-                  <tr key={r.key} className="border-t border-[#f0f0f0]">
-                    <th scope="row" className="px-5 py-2.5 font-medium text-ink">
-                      {r.label}
-                    </th>
-                    <td className="px-3 py-2.5 text-right">
-                      <MoneyCell cents={before.cohorts[cohort]?.[r.key]} />
-                    </td>
-                    <td className="bg-[#f6fbf7] px-3 py-2.5 text-right">
-                      <MoneyCell cents={after?.cohorts[cohort]?.[r.key]} />
-                    </td>
-                    <td className="px-5 py-2.5 text-right">
-                      <Delta
-                        before={before.cohorts[cohort]?.[r.key]}
-                        after={after?.cohorts[cohort]?.[r.key]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-                <tr className="border-t border-[#f0f0f0]">
-                  <th scope="row" className="px-5 py-2.5 font-medium text-ink">
-                    Check verdict
-                  </th>
-                  <td className="px-3 py-2.5 text-right">
-                    <StatusPill status={before.status} />
+                  {PATHS.map((p) => (
+                    <PriceCell
+                      key={p.key}
+                      before={b?.[p.key]}
+                      after={a?.[p.key]}
+                      retested={after !== undefined}
+                    />
+                  ))}
+                  <td className="px-3 py-2.5 align-top font-mono text-[13px] text-ink-soft tabular-nums">
+                    {money(a?.expected_cents ?? b?.expected_cents)}
                   </td>
-                  <td className="bg-[#f6fbf7] px-3 py-2.5 text-right">
-                    {after ? <StatusPill status={after.status} /> : <StatusPill status="pending" />}
+                  <td className="py-2.5 pr-5 pl-3 align-top">
+                    <StatusPill status={after ? cohortVerdict(after, cohort) : 'pending'} />
                   </td>
-                  <td />
                 </tr>
-              </tbody>
-            </table>
-          </div>
-        ))}
+              )
+            })}
+          </tbody>
+        </table>
       </div>
-    </section>
+    </Tile>
   )
 }

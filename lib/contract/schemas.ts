@@ -117,7 +117,32 @@ export const decisionRecordedData = z.looseObject({
   preview_revision: z.string().min(1),
   decision: decisionValue,
   production_changed: z.boolean(),
+  // Person 3 asks for these too (integration guide, section 3); optional so older messages parse.
+  thread_ref: ref.optional(),
+  retest_run_id: z.string().min(1).optional(),
+  reason: z.string().min(1).optional(),
 })
+
+/** Person 3: the passing retest is ready for the merchant's decision. */
+export const reviewRequestedData = z.looseObject({
+  thread_ref: ref,
+  attempt: z.string().min(1),
+  preview_revision: z.string().min(1),
+  retest_run_id: z.string().min(1),
+})
+
+/** Person 3: whether the merchant's decision was accepted. */
+export const decisionValidatedData = z.looseObject({
+  thread_ref: ref,
+  attempt: z.string().min(1),
+  preview_revision: z.string().min(1),
+  outcome: z.enum(['accepted', 'rejected']),
+  reason_code: z.string().optional(),
+  decision: decisionValue.optional(),
+})
+
+/** Person 3's bookkeeping messages: accepted so they are not reported as errors, not shown. */
+const repairNote = z.looseObject({})
 
 /** Which owner writes each kind (PRD page 5). One writer per kind. */
 export const KIND_OWNER = {
@@ -128,6 +153,13 @@ export const KIND_OWNER = {
   'preview.ready': 3,
   'retest.checked': 2,
   'decision.recorded': 1,
+  'review.requested': 3,
+  'decision.validated': 3,
+  'repair.rejected': 3,
+  'repair.escalated': 3,
+  'repair.released': 3,
+  'preview.retired': 3,
+  'connection.updated': 3,
 } as const
 
 export type Kind = keyof typeof KIND_OWNER
@@ -141,6 +173,13 @@ export const DATA_SCHEMAS = {
   'preview.ready': previewReadyData,
   'retest.checked': retestCheckedData,
   'decision.recorded': decisionRecordedData,
+  'review.requested': reviewRequestedData,
+  'decision.validated': decisionValidatedData,
+  'repair.rejected': repairNote,
+  'repair.escalated': repairNote,
+  'repair.released': repairNote,
+  'preview.retired': repairNote,
+  'connection.updated': repairNote,
 } as const
 
 /** The identity every message carries (PRD page 5). `at` is UTC. */
@@ -178,6 +217,20 @@ export type RepairClaimed = Envelope<'repair.claimed', z.infer<typeof repairClai
 export type PreviewReady = Envelope<'preview.ready', z.infer<typeof previewReadyData>>
 export type RetestChecked = Envelope<'retest.checked', z.infer<typeof retestCheckedData>>
 export type DecisionRecorded = Envelope<'decision.recorded', z.infer<typeof decisionRecordedData>>
+export type ReviewRequested = Envelope<'review.requested', z.infer<typeof reviewRequestedData>>
+export type DecisionValidated = Envelope<
+  'decision.validated',
+  z.infer<typeof decisionValidatedData>
+>
+type RepairNoteKind =
+  | 'repair.rejected'
+  | 'repair.escalated'
+  | 'repair.released'
+  | 'preview.retired'
+  | 'connection.updated'
+export type RepairNote = {
+  [K in RepairNoteKind]: Envelope<K, Record<string, unknown>>
+}[RepairNoteKind]
 
 export type ParityEvent =
   | RunRequested
@@ -187,5 +240,8 @@ export type ParityEvent =
   | PreviewReady
   | RetestChecked
   | DecisionRecorded
+  | ReviewRequested
+  | DecisionValidated
+  | RepairNote
 
 export type EventOf<K extends Kind> = Extract<ParityEvent, { kind: K }>

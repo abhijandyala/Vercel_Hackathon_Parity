@@ -3,9 +3,10 @@
  * screens never know or care whether they are replaying fixtures or live.
  *
  * - Fixture feed: replays a list at a chosen speed, always badged SAMPLE or RECORDED.
- * - Live feed: a stub until Phase 8, when the transport is agreed with Person 2
- *   and Person 3 (the PRD leaves it open). It reports UNAVAILABLE and never
- *   falls back to fixtures under a LIVE badge.
+ * - Live feed: polls our own /api/live/events route, which merges Person 2's and
+ *   Person 3's event lists server-side (secrets never reach the browser). When the
+ *   deployment has no live case set up it reports UNAVAILABLE and never falls back
+ *   to fixtures under a LIVE badge.
  *
  * Outbound, the frontend writes only run.requested and decision.recorded.
  */
@@ -101,5 +102,136 @@ export function createLiveFeedStub(): EventFeed {
       throw new FeedUnavailableError()
     },
     send: async () => ({ ok: false, reason: 'unavailable' }),
+  }
+}
+
+export type LiveFeedOptions = {
+  /** Our own route; it holds the secrets and talks to both teammates' services. */
+  url?: string
+  /** Poll interval while a case is open (the guide asks for 5 to 10 s). */
+  intervalMs?: number
+  fetchImpl?: typeof fetch
+}
+
+type LiveBody = { configured?: boolean; events?: unknown[] }
+
+/**
+ * The live case: polls our route, hands every event to the reducer (which ignores duplicates),
+ * and sends our two messages through the same route. Shared by every subscriber.
+ */
+export function createLiveFeed({
+  url = '/api/live/events',
+  intervalMs = 5_000,
+  fetchImpl = (...args) => fetch(...args),
+}: LiveFeedOptions = {}): EventFeed {
+  let status: FeedStatus = 'reconnecting'
+  let everConnected = false
+  const listeners = new Set<(raw: unknown) => void>()
+  const statusListeners = new Set<(status: FeedStatus) => void>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = true
+
+  const setStatus = (next: FeedStatus) => {
+    if (next !== status) {
+      status = next
+      statusListeners.forEach((l) => l(next))
+    }
+  }
+
+  async function read(): Promise<LiveBody | 'off' | 'down'> {
+    try {
+      const res = await fetchImpl(url, { cache: 'no-store' })
+      if (res.status === 503) {
+        return 'off'
+      }
+      if (!res.ok) {
+        return 'down'
+      }
+
+      return (await res.json()) as LiveBody
+    } catch {
+      return 'down'
+    }
+  }
+
+  async function poll() {
+    const body = await read()
+    if (stopped) {
+      return
+    }
+    if (body === 'off') {
+      // No live case set up for this deployment: stop asking.
+      setStatus('unavailable')
+      return
+    }
+    if (body === 'down') {
+      setStatus(everConnected ? 'reconnecting' : 'unavailable')
+    } else {
+      everConnected = true
+      setStatus('connected')
+      for (const e of body.events ?? []) {
+        listeners.forEach((l) => l(e))
+      }
+    }
+    timer = setTimeout(poll, intervalMs)
+  }
+
+  return {
+    kind: 'live',
+    provenance: () => (status === 'unavailable' ? { kind: 'unavailable' } : { kind: 'live' }),
+    status: () => status,
+    subscribe(onMessage, onStatus) {
+      listeners.add(onMessage)
+      if (onStatus) {
+        statusListeners.add(onStatus)
+        onStatus(status)
+      }
+      if (stopped) {
+        stopped = false
+        void poll()
+      }
+
+      return () => {
+        listeners.delete(onMessage)
+        if (onStatus) {
+          statusListeners.delete(onStatus)
+        }
+        if (listeners.size === 0) {
+          stopped = true
+          clearTimeout(timer)
+        }
+      }
+    },
+    async snapshot() {
+      const body = await read()
+      if (body === 'off' || body === 'down') {
+        throw new FeedUnavailableError()
+      }
+
+      return body.events ?? []
+    },
+    async send(message) {
+      const parsed = parseEvent(message)
+      if (!parsed.ok) {
+        return { ok: false, reason: parsed.reason }
+      }
+      try {
+        const res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(message),
+        })
+        const body = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string }
+        if (!res.ok || !body.ok) {
+          return { ok: false, reason: body.reason ?? `http_${res.status}` }
+        }
+      } catch {
+        return { ok: false, reason: 'unreachable' }
+      }
+      // Show it at once; the next poll brings the services' copy, which the reducer ignores.
+      listeners.forEach((l) => l(message))
+
+      return { ok: true, event_id: message.event_id }
+    },
   }
 }

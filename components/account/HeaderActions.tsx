@@ -10,7 +10,7 @@ import { signOut, useWorkspace, type Account } from '@/lib/onboarding/workspace'
 import { DemoChip, initialsOf } from './ui'
 
 const ITEM =
-  'flex w-full items-center gap-2.5 rounded-[14px] px-3 py-2 text-left text-[14px] font-medium text-ink hover:bg-[#f4f4f4]'
+  'flex w-full items-center gap-2.5 rounded-[6px] px-3 py-2 text-left text-[14px] font-medium text-ink hover:bg-[#f4f4f4]'
 
 /** Avatar button and a small menu: store, Dashboard, Connections, Sign out. */
 function AccountMenu({ account }: { account: Account }) {
@@ -80,7 +80,7 @@ function AccountMenu({ account }: { account: Account }) {
       {open && (
         <div
           id={menuId}
-          className="absolute top-[calc(100%+10px)] right-0 w-[260px] rounded-[24px] border border-black/[0.06] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,.04),0_12px_30px_rgba(0,0,0,.1)]"
+          className="absolute top-[calc(100%+10px)] right-0 w-[260px] rounded-[10px] border border-black/[0.06] bg-white p-2 shadow-[0_1px_2px_rgba(0,0,0,.04),0_12px_30px_rgba(0,0,0,.1)]"
         >
           <div className="flex flex-col gap-1 border-b border-[#ececec] px-3 pt-2 pb-3">
             <span className="font-mono text-[11px] tracking-[0.08em] text-ink-muted uppercase">
@@ -129,29 +129,29 @@ function AccountMenu({ account }: { account: Account }) {
 }
 
 /**
- * The right side of the header. Signed out (and on the server): the sample links and
- * "Check my store". Signed in: the account menu in place of "Check my store".
+ * The right side of the header. Signed out (and on the server): "Sign in" and "Check my store".
+ * Signed in: the account menu.
  */
 export function HeaderActions() {
   const { account } = useWorkspace()
 
   return (
     <div className="ml-auto flex items-center gap-2">
-      <Link
-        href="/sample-store"
-        className="mr-3 hidden font-medium text-black hover:text-ink-muted md:inline"
-      >
-        Sample store
-      </Link>
-      {!account && (
-        <Link href="/signup" className="pill pill-sm pill-secondary hidden sm:inline-flex">
-          Check my store
-        </Link>
+      {account ? (
+        <AccountMenu account={account} />
+      ) : (
+        <>
+          <Link
+            href="/signin"
+            className="mr-3 hidden font-medium text-black hover:text-ink-muted sm:inline"
+          >
+            Sign in
+          </Link>
+          <Link href="/signup" className="pill pill-sm pill-primary">
+            Check my store
+          </Link>
+        </>
       )}
-      <Link href="/run" className="pill pill-sm pill-primary">
-        Run the sample
-      </Link>
-      {account && <AccountMenu account={account} />}
     </div>
   )
 }

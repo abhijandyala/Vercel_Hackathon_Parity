@@ -13,7 +13,7 @@ type Copy = {
   field: string
   placeholder: string
   hint: string
-  /** What Parity never does with this connection, shown before approving. */
+  /** What Parity never does with this connection, shown once on the review step. */
   never: string[]
   /** The connecting checklist, in order. */
   steps: [string, string, string]
@@ -24,35 +24,35 @@ export const COPY: Record<PlatformId, Copy> = {
     field: 'Store address',
     placeholder: 'your-store.myshopify.com',
     hint: 'Your .myshopify.com address or the store name.',
-    never: ['Places orders', 'Changes your live store', 'Sees payment details'],
+    never: ['Places orders', 'Changes your store', 'Asks for a password or key'],
     steps: ['Authorized', 'Access checked', 'Products read'],
   },
   wix: {
     field: 'Site URL',
     placeholder: 'www.your-store.com',
     hint: 'The address shoppers visit.',
-    never: ['Places orders', 'Changes your live store', 'Sees payment details'],
+    never: ['Places orders', 'Changes your store', 'Asks for a password or key'],
     steps: ['Authorized', 'Access checked', 'Products read'],
   },
   squarespace: {
     field: 'Site URL',
     placeholder: 'your-store.squarespace.com',
     hint: 'Your .squarespace.com address or your own domain.',
-    never: ['Places orders', 'Changes your live store', 'Sees payment details'],
+    never: ['Places orders', 'Changes your store', 'Asks for a password or key'],
     steps: ['Authorized', 'Access checked', 'Products read'],
   },
   github: {
     field: 'Repository',
     placeholder: 'owner/repo',
     hint: 'The repository behind your storefront.',
-    never: ['Pushes to your main branch', 'Merges anything', 'Touches your live store'],
+    never: ['Pushes to your main branch', 'Merges anything', 'Asks for a password or token'],
     steps: ['Authorized', 'Access checked', 'Repository read'],
   },
   public_url: {
     field: 'Store or product page URL',
     placeholder: 'https://www.your-store.com/products/…',
     hint: 'Any page shoppers can open without signing in.',
-    never: ['Signs in anywhere', 'Adds to carts or orders', 'Reads anything behind a login'],
+    never: ['Signs in anywhere', 'Adds to carts or orders', 'Reads pages behind a login'],
     steps: ['Page reached', 'Reading allowed', 'Products read'],
   },
 }

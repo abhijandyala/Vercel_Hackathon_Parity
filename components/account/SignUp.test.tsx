@@ -23,12 +23,10 @@ function fill(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 }
 
-test('the account step has a two-tone headline and no password field', () => {
+test('the account card has one heading, a demo account and no password field', () => {
   render(<SignUpPage />)
-  expect(
-    screen.getByRole('heading', { level: 1, name: /^Create your Parity account\./ }),
-  ).toBeDefined()
-  expect(screen.getByText('Demo account')).toBeDefined()
+  expect(screen.getByRole('heading', { level: 1, name: 'Create your account' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Use the demo account' })).toBeDefined()
   expect(document.querySelector('input[type="password"]')).toBeNull()
   expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/signin')
 })
@@ -76,15 +74,15 @@ test('signing up writes a demo account and goes to connect', () => {
   expect(screen.queryByText(/signed in as/)).toBeNull()
 })
 
-test('"Try without an account" starts as a guest', () => {
+test('"Use the demo account" signs in as the ready-made demo merchant', () => {
   render(<SignUpPage />)
-  fireEvent.click(screen.getByRole('button', { name: 'Try without an account' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use the demo account' }))
 
   expect(getWorkspace().account).toMatchObject({
-    kind: 'guest',
-    name: 'Guest',
-    email: '',
-    storeName: 'Demo store',
+    kind: 'demo',
+    name: 'Demo Merchant',
+    email: 'demo@parity.test',
+    storeName: 'Northwind Goods',
   })
   expect(push).toHaveBeenCalledWith('/connect')
 })

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function DashboardLayout({ children }: LayoutProps<'/dashboard'>) {
   return (
     <DashboardProvider>
-      <div className="bg-dots flex min-h-[calc(100dvh-70px)] flex-col lg:flex-row">
+      <div className="flex min-h-[calc(100dvh-70px)] flex-col bg-[linear-gradient(160deg,#eaf3fc_0%,#f1f0fa_50%,#f8f1f5_100%)] lg:flex-row">
         <DashboardRail />
         <DashboardFrame>{children}</DashboardFrame>
       </div>

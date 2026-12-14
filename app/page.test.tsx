@@ -23,7 +23,7 @@ beforeAll(() => {
   HTMLCanvasElement.prototype.getContext = () => null
 })
 
-test('the hero asks the PRD question and offers the sample first', () => {
+test('the hero asks the PRD question and starts with the merchant store', () => {
   render(<Home />)
 
   expect(
@@ -32,16 +32,17 @@ test('the hero asks the PRD question and offers the sample first', () => {
       name: /^Can a shopping assistant get the same holiday offer as your customer\?/,
     }),
   ).toBeDefined()
-  const links = screen.getAllByRole('link', { name: /Run the sample store/ })
-  expect(links[0]?.getAttribute('href')).toBe('/run')
+  const links = screen.getAllByRole('link', { name: /Check my store/ })
+  expect(links[0]?.getAttribute('href')).toBe('/signup')
+  expect(screen.queryByRole('link', { name: /Run the sample/ })).toBeNull()
 })
 
-test('the four entry options each state their limit before starting', () => {
+test('the three entry options each state their limit before starting', () => {
   render(<Home />)
-  for (const title of ['Sample store', 'Public URL', 'Connected store', 'Connected source']) {
+  for (const title of ['Public URL', 'Connected store', 'Connected source']) {
     expect(screen.getAllByText(title).length).toBeGreaterThan(0)
   }
-  expect(screen.getAllByText('Limit')).toHaveLength(4)
+  expect(screen.getAllByText('Limit')).toHaveLength(3)
 })
 
 test('the evidence prices come from the shared sample, not from copy', () => {
