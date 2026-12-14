@@ -199,3 +199,39 @@ cd remediation && npm ci && npm test   # 232 tests, including the PRD guardrail 
 - The verifier needs a real browser, so it runs as one long-lived process instead of serverless functions.
 
 <p align="center"><sub>Built at <b>Sleigh the Backlog</b> (Vercel × Factory × Orion), San Francisco, December 13, 2026.</sub></p>
+
+## Running the frontend locally (person-1)
+
+Needs Node.js 24 or newer.
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+```
+
+| Script                                    | What it does                                     |
+| ----------------------------------------- | ------------------------------------------------ |
+| `npm run dev`                             | Start the dev server                             |
+| `npm run build`                           | Production build                                 |
+| `npm run lint`                            | ESLint (Next.js rules)                           |
+| `npm run format` / `npm run format:check` | Prettier write / check                           |
+| `npm run typecheck`                       | TypeScript, no emit                              |
+| `npm test`                                | Vitest, run once (`npm run test:watch` to watch) |
+
+Environment variables: copy `.env.example` to `.env.local`. Nothing is required yet, because Phase 0 runs on fixtures.
+
+### Folder layout
+
+| Folder          | Holds                                           |
+| --------------- | ----------------------------------------------- |
+| `app/`          | Routes (Next.js App Router)                     |
+| `components/`   | Shared UI components                            |
+| `lib/contract/` | Types and validation for the 10 shared messages |
+| `lib/case/`     | Case store: event reducer and selectors         |
+| `lib/feed/`     | Event feed adapter (fixture and live)           |
+| `lib/store/`    | Luma Botanics sample store (baseline B1)        |
+| `fixtures/`     | Synthetic LUMA-01 messages and edge cases       |
+| `docs/`         | PRDs and phase cards                            |
+
+The sample store is at `/sample-store`, with its agent API under `/api/sample-store`. Teammates: see
+[docs/sample-store-B1.md](docs/sample-store-B1.md) before testing or repairing it.

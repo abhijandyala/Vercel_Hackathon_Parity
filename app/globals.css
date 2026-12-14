@@ -1,0 +1,311 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens: see docs/design-decisions.md.
+ * Light theme only for the demo. Every text/background pair below is at least 4.5:1.
+ */
+@theme {
+  /* Neutrals (Metorial-style: near-black ink, soft grays, off-white page) */
+  --color-canvas: #fbfbfb;
+  --color-surface: #ffffff;
+  --color-ink: #0f0f0f;
+  --color-ink-soft: #444444;
+  --color-ink-muted: #747474;
+  --color-ink-faint: #bbbbbb;
+  --color-line: #dddddd;
+  --color-line-soft: #eeeeee;
+  --color-dot: #dddddd;
+
+  /* Blues. brand = exact reference blue, used for glow, borders, icons and decoration.
+     accent = the nearest shade that passes 4.5:1 with white, used for button fills and blue text. */
+  --color-brand: #0984e3;
+  --color-brand-deep: #1678c9;
+  --color-brand-light: #7ecbff;
+  --color-brand-sky: #4da2df;
+  --color-accent: #0879cf;
+  --color-accent-soft: #e7f3fc;
+
+  /* Reserved for the discrepancy row */
+  --color-highlight: #854d0e;
+  --color-highlight-soft: #fef9c3;
+
+  /* Status: text color, and -soft for pill backgrounds */
+  --color-pass: #166534;
+  --color-pass-soft: #dcfce7;
+  --color-fail: #b91c1c;
+  --color-fail-soft: #fee2e2;
+  --color-blocked: #9a3412;
+  --color-blocked-soft: #ffedd5;
+  --color-review: #6d28d9;
+  --color-review-soft: #ede9fe;
+  --color-idle: #52525b;
+  --color-idle-soft: #f4f4f5;
+
+  /* Radii and shadows */
+  --radius-card: 4px;
+  --radius-panel: 20px;
+  --shadow-card: 0 5px 14px rgba(0, 0, 0, 0.06);
+  --shadow-panel: 0 10px 30px rgba(0, 0, 0, 0.1);
+  --shadow-float: 0 30px 80px rgba(0, 0, 0, 0.13);
+}
+
+@theme inline {
+  --font-sans: var(--font-poppins);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Visible focus ring on every control (decision 8) */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* No motion for people who ask for less (decision 5) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Landing system (see docs/landing-spec.md) ---------- */
+
+html {
+  scroll-padding-top: 90px;
+}
+
+body {
+  padding-top: 70px; /* fixed 69 px nav + 1 px border */
+}
+
+/* In the components layer so Tailwind utilities (hidden, bg-*, text-*) can override them. */
+@layer components {
+  .bg-dots {
+    background-image: radial-gradient(var(--color-dot) 1px, transparent 1px);
+    background-size: 12px 12px;
+  }
+
+  .bg-dots-soft {
+    background-image: radial-gradient(#ececec 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  /* Diagonal hatching in the outer gutters of blueprint rows */
+  .bg-hatch {
+    background: repeating-linear-gradient(135deg, #e1e1e1 0 2px, #f3f3f3 2px 5px);
+  }
+
+  /* Pill buttons */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 50px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      transform 0.15s,
+      background-color 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
+  }
+  .pill:hover {
+    transform: scale(1.02);
+  }
+  .pill-sm {
+    height: 36px;
+    padding: 0 16px;
+  }
+  .pill-primary {
+    background: var(--color-accent);
+    color: #fff;
+    border: 1px solid var(--color-brand);
+    box-shadow:
+      inset 0 0 13px rgba(255, 255, 255, 0.6),
+      0 4px 6px rgba(9, 132, 227, 0.4);
+  }
+  .pill-primary:hover {
+    background: #0a86e6;
+    box-shadow:
+      inset 0 0 13px rgba(255, 255, 255, 0.6),
+      0 6px 12px rgba(9, 132, 227, 0.45);
+  }
+  .pill-secondary {
+    background: #fff;
+    color: var(--color-ink-soft);
+    border: 1px solid var(--color-line);
+    box-shadow:
+      inset 0 0 13px rgba(220, 220, 220, 0.8),
+      0 4px 6px rgba(0, 0, 0, 0.1);
+  }
+  .pill-secondary:hover {
+    background: #eee;
+    color: #222;
+  }
+
+  /* Dotted underline used for inline links in body copy */
+  .link-dotted {
+    text-decoration: underline dotted #999;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 12px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Badge entrance: a dot grows into a 38 px circle, then stretches into a pill */
+@keyframes badge-dot {
+  0% {
+    transform: scale(0.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes badge-stretch {
+  from {
+    max-width: 38px;
+  }
+  to {
+    max-width: 320px;
+  }
+}
+
+@keyframes flow-dot {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  66% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  70%,
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes row-flash {
+  from {
+    background-color: #f0f6fd;
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes march {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out both;
+}
+
+@keyframes flow-y {
+  0% {
+    top: 0;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  66% {
+    top: 100%;
+    opacity: 1;
+  }
+  70%,
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes flow-x {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
